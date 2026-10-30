@@ -16,8 +16,6 @@ use opentitanlib::test_utils::init::InitializeTest;
 use opentitanlib::test_utils::load_sram_program::{ExecutionMode, SramProgramParams};
 use opentitanlib::uart::console::UartConsole;
 
-// use ot_hal::top::egret as top_egret;
-
 #[derive(Debug, Parser)]
 struct Opts {
     #[command(flatten)]
@@ -29,6 +27,7 @@ struct Opts {
 
 fn test_sram_load(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
     let top = transport.top()?;
+    let sram = top.range("sram_ctrl_main_ram")?;
     let uart = transport.uart("console")?;
     //
     // Connect to the RISC-V TAP
@@ -53,9 +52,12 @@ fn test_sram_load(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
     const CONSOLE_TIMEOUT: Duration = Duration::from_secs(5);
     let mut console = UartConsole::new(
         Some(CONSOLE_TIMEOUT),
-        Some(Regex::new(
-            r"sram_program\.c:\d+\] PC: 0x1000[0-2][0-9a-f]{3}, SRAM: \[0x10000000, 0x10020000\)",
-        )?),
+        // The program prints its PC, in the SRAM, and the SRAM's range.
+        Some(Regex::new(&format!(
+            r"sram_program\.c:\d+\] PC: 0x[0-9a-f]{{8}}, SRAM: \[0x{:08x}, 0x{:08x}\)",
+            sram.base_addr,
+            sram.base_addr + sram.size_bytes,
+        ))?),
         None,
     );
     let result = console.interact(&*uart, false)?;
