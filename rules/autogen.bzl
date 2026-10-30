@@ -95,6 +95,15 @@ def _pavona_top_host_desc_impl(ctx):
     topname = completecfg.basename.removesuffix(".gen.hjson")
     host_desc = ctx.actions.declare_file("autogen/" + topname + ".host.json")
 
+    # The top's JTAG ID package, or none: the generator is always told which,
+    # so that it doesn't look for one in the source tree.
+    if ctx.file.jtag_id_pkg:
+        jtag_id_pkg_args = ["--jtag-id-pkg", ctx.file.jtag_id_pkg.path]
+        jtag_id_pkg_inputs = [ctx.file.jtag_id_pkg]
+    else:
+        jtag_id_pkg_args = ["--no-jtag-id-pkg"]
+        jtag_id_pkg_inputs = []
+
     # The IP block descriptions are staged at their source paths: those of
     # hw/ip under this repository's root in the execution root, and the
     # top's own under the top's directory, the parent of the complete
@@ -109,7 +118,7 @@ def _pavona_top_host_desc_impl(ctx):
     ])
     ctx.actions.run(
         outputs = [host_desc],
-        inputs = [completecfg] + ctx.files.ip_descriptions,
+        inputs = [completecfg] + ctx.files.ip_descriptions + jtag_id_pkg_inputs,
         arguments = [
             "--completecfg",
             completecfg.path,
@@ -119,7 +128,7 @@ def _pavona_top_host_desc_impl(ctx):
             repo_top,
             "--top-dir",
             top_dir,
-        ],
+        ] + jtag_id_pkg_args,
         executable = ctx.executable._gen_top_host,
     )
 
@@ -131,6 +140,7 @@ pavona_top_host_desc_rule = rule(
     attrs = {
         "completecfg": attr.label(allow_files = True, doc = "Complete top config (a completecfg target)"),
         "ip_descriptions": attr.label_list(allow_files = True, doc = "Hjson descriptions of the top's IP blocks"),
+        "jtag_id_pkg": attr.label(allow_single_file = [".sv"], doc = "JTAG ID package of the top (rtl/jtag_id_pkg.sv), if it has one"),
         "_gen_top_host": attr.label(
             default = "//util:gen_top_host",
             executable = True,
@@ -139,7 +149,7 @@ pavona_top_host_desc_rule = rule(
     },
 )
 
-def pavona_top_host_desc(name, completecfg, ip_descriptions, **kwargs):
+def pavona_top_host_desc(name, completecfg, ip_descriptions, jtag_id_pkg = None, **kwargs):
     """
     Macro around `pavona_top_host_desc_rule`, which generates
     `top_<topname>.host.json`, the description of a top that host tools load at
@@ -150,11 +160,15 @@ def pavona_top_host_desc(name, completecfg, ip_descriptions, **kwargs):
     IPs under the top's directory (the parent of `completecfg`'s package), which
     may be in another repository, and every other IP under Pavona's `hw/ip`,
     whichever repository the top is in.
+    whichever repository the top is in. `jtag_id_pkg`, if given, is the top's
+    JTAG ID package, from which the TAP IDCODEs are read; without it the
+    description has none.
     """
     pavona_top_host_desc_rule(
         name = name,
         completecfg = completecfg,
         ip_descriptions = ip_descriptions,
+        jtag_id_pkg = jtag_id_pkg,
         **kwargs
     )
 
