@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -23,11 +24,12 @@ use crate::transport::{
     TransportInterfaceType, ioexpander,
 };
 
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use indicatif::{ProgressBar, ProgressStyle};
+use ot_hal::top::TopDescription;
 use serialport::Parity;
 use std::any::Any;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -216,6 +218,8 @@ pub struct TransportWrapperBuilder {
     strapping_conf_map: HashMap<String, Vec<(String, PinConfiguration)>>,
     io_expander_conf_map: HashMap<String, config::IoExpander>,
     gpio_conf: HashSet<String>,
+    top_spec: Option<String>,
+    top: Option<TopDescription>,
 }
 
 // This is the structure to be passed to each Command implementation,
@@ -235,6 +239,10 @@ pub struct TransportWrapper {
     i2c_conf_map: HashMap<String, I2cConfiguration>,
     strapping_conf_map: HashMap<String, HashMap<String, PinConfiguration>>,
     gpio_conf: HashSet<String>,
+    /// The selected top, the name of a built-in top or the path of a description, and its
+    /// description once loaded.
+    top_spec: Option<String>,
+    top: OnceCell<TopDescription>,
     //
     // Below fields are lazily populated, as instances are requested.
     //
@@ -268,6 +276,8 @@ impl TransportWrapperBuilder {
             strapping_conf_map: HashMap::new(),
             io_expander_conf_map: HashMap::new(),
             gpio_conf: HashSet::new(),
+            top_spec: None,
+            top: None,
         }
     }
 
@@ -687,6 +697,14 @@ impl TransportWrapperBuilder {
         self.openocd_adapter_config = openocd_adapter_config.clone();
     }
 
+    /// Selects the top of the chip on the other end of the transport: `spec` is the name of a
+    /// built-in top or the path of a description. `top` is its description if already loaded;
+    /// otherwise it is loaded on first use.
+    pub fn set_top(&mut self, spec: String, top: Option<TopDescription>) {
+        self.top_spec = Some(spec);
+        self.top = top;
+    }
+
     pub fn build(
         self,
         transport: Box<dyn crate::transport::Transport>,
@@ -731,6 +749,11 @@ impl TransportWrapperBuilder {
             i2c_conf_map,
             strapping_conf_map,
             gpio_conf: self.gpio_conf,
+            top_spec: self.top_spec,
+            top: match self.top {
+                Some(top) => OnceCell::from(top),
+                None => OnceCell::new(),
+            },
             pin_instance_map: RefCell::new(HashMap::new()),
             spi_physical_map: RefCell::new(HashMap::new()),
             spi_logical_map: RefCell::new(HashMap::new()),
@@ -767,6 +790,24 @@ impl TransportWrapperBuilder {
 }
 
 impl TransportWrapper {
+    /// Returns the description of the top of the chip on the other end of the transport,
+    /// loading it on first use.
+    ///
+    /// With `--interface=proxy` this is the top selected in the client, which must be the same
+    /// as the session's: the session does not pass its own.
+    pub fn top(&self) -> Result<&TopDescription> {
+        if let Some(top) = self.top.get() {
+            return Ok(top);
+        }
+        let spec = self
+            .top_spec
+            .as_deref()
+            .context("No top selected: use --top or set TARGET_CHIP_TOP")?;
+        let top = TopDescription::from_name_or_path(spec)?;
+        log::info!("Using top {}", top.name);
+        Ok(self.top.get_or_init(|| top))
+    }
+
     pub fn ignore_dft_straps_on_reset(&self) -> Result<()> {
         self.disable_dft_on_reset.set(false);
         Ok(())
