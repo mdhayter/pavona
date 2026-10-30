@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -10,6 +11,7 @@ package(default_visibility = ["//visibility:public"])
 rust_binary(
     name = "gpio_pinmux",
     srcs = [
+        "src/gpio_names.rs",
         "src/gpio_pinmux.rs",
     ],
     target_compatible_with = pavona_require_top("egret"),
@@ -28,11 +30,11 @@ rust_binary(
     name = "gpio_intr",
     srcs = [
         "src/gpio_intr.rs",
+        "src/gpio_names.rs",
     ],
     target_compatible_with = pavona_require_top("egret"),
     deps = [
         "//sw/host/opentitanlib",
-        "//sw/host/ot_hal",
         "@crate_index//:anyhow",
         "@crate_index//:clap",
         "@crate_index//:humantime",
