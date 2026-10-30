@@ -21,11 +21,16 @@ The IP block descriptions are read as topgen reads them: those of the top's own 
 generated IPs from the top's directory (by default the one containing the complete
 configuration, hw/top_<topname>/data/autogen/), which may be outside this repository, and
 those of the other IPs from hw/ip under --repo-top.
+
+If the top has a JTAG ID package (rtl/jtag_id_pkg.sv in the top's directory), the
+description also gives the JTAG IDCODEs of the debug module TAP (dm_idcode) and the life
+cycle controller TAP (lc_idcode); on a top with one combined TAP they are the same.
 """
 import argparse
 import json
+import re
 from pathlib import Path
-from typing import Dict
+from typing import Dict, List, Optional, Tuple
 
 from basegen.typing import ConfigT
 from reggen.lib import check_bool
@@ -37,6 +42,19 @@ REPO_TOP = Path(__file__).parents[1].resolve()
 # The clock manager's default for ext_clk_bypass (hw/ip_templates/clkmgr/data/
 # clkmgr.tpldesc.hjson).
 CLKMGR_EXT_CLK_BYPASS_DEFAULT = True
+
+# A localparam in a JTAG ID package, such as
+#   localparam logic [3:0] JTAG_VERSION = 4'h1;
+LOCALPARAM_RE = re.compile(
+    r"localparam\s+logic\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*(\w+)\s*=\s*([^;]*);")
+# A sized literal, such as 4'h1, 4'd12 or 7'b110_1111.
+LITERAL_RE = re.compile(r"(\d+)\s*'\s*([bBoOdDhH])\s*([0-9a-fA-F_]+)")
+LITERAL_BASES = {"b": 2, "o": 8, "d": 10, "h": 16}
+# Bits of the TAP type field (bits 15:12 of an IDCODE) that mark a debug module TAP and a
+# life cycle controller TAP.
+IDCODE_TAP_TYPE_SHIFT = 12
+IDCODE_TAP_TYPE_DM = 1 << 0
+IDCODE_TAP_TYPE_LC = 1 << 1
 
 
 def enum_dict(enum: RustEnum) -> Dict[str, int]:
@@ -56,7 +74,99 @@ def region_dict(region) -> Dict[str, int]:
     return {"base_addr": int(region.base_addr), "size_bytes": int(region.size_bytes)}
 
 
-def host_description(completecfg: ConfigT, name_to_block: IpBlocksT) -> Dict[str, object]:
+def split_concatenation(expr: str) -> List[str]:
+    """Split the inside of a {...} concatenation at its top-level commas."""
+    parts, depth, start = [], 0, 0
+    for i, char in enumerate(expr):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        elif char == "," and depth == 0:
+            parts.append(expr[start:i])
+            start = i + 1
+    parts.append(expr[start:])
+    return [part.strip() for part in parts]
+
+
+def eval_param_expr(expr: str, params: Dict[str, Tuple[int, int]]) -> Tuple[int, int]:
+    """Evaluate a localparam value: a sized literal, an earlier localparam, or a
+    concatenation of those. Returns (value, width in bits)."""
+    expr = expr.strip()
+    if expr.startswith("{") and expr.endswith("}"):
+        value, width = 0, 0
+        for part in split_concatenation(expr[1:-1]):
+            part_value, part_width = eval_param_expr(part, params)
+            value = (value << part_width) | part_value
+            width += part_width
+        return value, width
+    match = LITERAL_RE.fullmatch(expr)
+    if match:
+        width = int(match.group(1))
+        value = int(match.group(3).replace("_", ""), LITERAL_BASES[match.group(2).lower()])
+        if value >> width:
+            raise ValueError(f"{expr} does not fit in {width} bits")
+        return value, width
+    if expr in params:
+        return params[expr]
+    raise ValueError(f"Cannot evaluate {expr!r}: not a sized literal, an earlier "
+                     "localparam or a concatenation")
+
+
+def strip_comments(text: str) -> str:
+    """Return SystemVerilog `text` without its comments, keeping its line breaks."""
+    text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group().count("\n"), text, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def parse_localparams(text: str) -> Dict[str, Tuple[int, int]]:
+    """Return the `localparam logic [msb:lsb]` values of a package, in declaration
+    order, as {name: (value, width)}. Only the forms used by the JTAG ID packages are
+    supported."""
+    text = strip_comments(text)
+    params: Dict[str, Tuple[int, int]] = {}
+    for msb, lsb, name, expr in LOCALPARAM_RE.findall(text):
+        width = int(msb) - int(lsb) + 1
+        try:
+            value, value_width = eval_param_expr(expr, params)
+        except ValueError as e:
+            raise ValueError(f"localparam {name} = {' '.join(expr.split())}: {e}") from e
+        if value_width != width:
+            raise ValueError(f"{name} is {width} bits wide but its value has {value_width}")
+        params[name] = (value, width)
+    return params
+
+
+def jtag_idcodes(text: str) -> Dict[str, int]:
+    """Return the debug module and life cycle controller IDCODEs of a JTAG ID package.
+
+    Each is the first `*IDCODE` localparam whose TAP type field has the DM or the LC bit
+    set. A package with no such IDCODE gives no entry. An `*IDCODE` declared in a form
+    that parse_localparams() doesn't read is an error, naming its line.
+    """
+    params = parse_localparams(text)
+    stripped = strip_comments(text)
+    for match in re.finditer(r"\b(\w*IDCODE)\s*=", stripped):
+        if match.group(1) not in params:
+            line = stripped.count("\n", 0, match.start()) + 1
+            raise ValueError(f"line {line}: cannot read the declaration of {match.group(1)}; "
+                             "expected localparam logic [msb:lsb] NAME = value;")
+    idcodes: Dict[str, int] = {}
+    for name, (value, width) in params.items():
+        if not name.endswith("IDCODE"):
+            continue
+        if width != 32:
+            raise ValueError(f"{name} is {width} bits wide, not 32")
+        tap_type = (value >> IDCODE_TAP_TYPE_SHIFT) & 0xf
+        if tap_type & IDCODE_TAP_TYPE_DM:
+            idcodes.setdefault("dm_idcode", value)
+        if tap_type & IDCODE_TAP_TYPE_LC:
+            idcodes.setdefault("lc_idcode", value)
+    return idcodes
+
+
+def host_description(completecfg: ConfigT, name_to_block: IpBlocksT,
+                     jtag_id_pkg_text: Optional[str] = None) -> Dict[str, object]:
     """Build the host description of a top from its loaded complete configuration."""
     helper = TopGen(completecfg, name_to_block, RustEnum, RustArrayMapping)
     modules = completecfg["module"]
@@ -66,6 +176,8 @@ def host_description(completecfg: ConfigT, name_to_block: IpBlocksT) -> Dict[str
         "generator": "util/gen_top_host.py",
         "name": completecfg["name"],
     }
+    if jtag_id_pkg_text is not None:
+        desc.update(jtag_idcodes(jtag_id_pkg_text))
 
     addr_spaces = {}
     for addr_space in completecfg["addr_spaces"]:
@@ -158,12 +270,28 @@ def main():
                              "generated and top-specific IP block descriptions are found. "
                              "Defaults to the top directory containing --completecfg "
                              "(hw/top_<topname>/data/autogen/top_<topname>.gen.hjson).")
+    jtag = parser.add_mutually_exclusive_group()
+    jtag.add_argument("--jtag-id-pkg",
+                      type=Path,
+                      default=None,
+                      help="JTAG ID package of the top. Defaults to rtl/jtag_id_pkg.sv under "
+                           "the top's directory, if it exists.")
+    jtag.add_argument("--no-jtag-id-pkg",
+                      action="store_true",
+                      help="The top has no JTAG ID package: don't look for one. Bazel always "
+                           "passes --jtag-id-pkg or this, so that its result doesn't depend on "
+                           "what is in the source tree.")
     args = parser.parse_args()
 
     top_dir = args.top_dir or top_dir_of(args.completecfg)
     completecfg, name_to_block = load_completecfg_and_blocks(args.completecfg, args.repo_top,
                                                              top_dir)
-    desc = host_description(completecfg, name_to_block)
+    jtag_id_pkg = args.jtag_id_pkg
+    if jtag_id_pkg is None and not args.no_jtag_id_pkg:
+        default = top_dir / "rtl/jtag_id_pkg.sv"
+        jtag_id_pkg = default if default.exists() else None
+    desc = host_description(completecfg, name_to_block,
+                            jtag_id_pkg.read_text() if jtag_id_pkg else None)
 
     outdir = args.outdir or args.completecfg.parent
     outfile = outdir / f"top_{completecfg['name']}.host.json"
