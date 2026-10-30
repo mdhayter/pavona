@@ -36,9 +36,10 @@ cd $REPO_TOP
 ./bazelisk.sh test --test_tag_filters=verilator --test_output=streamed //sw/device/tests:uart_smoketest
 ```
 
-You should expect to see something like:
+You should expect to see something like the following. The exec env adds `--top` to name the
+top for opentitantool (see [OpenTitanTool](../../sw/host/opentitantool/README.md#selecting-the-top)).
 ```console
-Invoking test: sw/host/opentitantool/opentitantool --rcfile= --logging=info --interface=verilator --verilator-bin=hw/build.verilator_real/lowrisc_dv_top_egret_chip_verilator_sim_0.1/sim-verilator/Vchip_sim_tb --verilator-rom=sw/device/lib/testing/test_rom/test_rom_sim_verilator.39.scr.vmem --verilator-otp=hw/top_egret/data/otp/img_rma.24.vmem --verilator-flash=sw/device/tests/uart_smoketest_sim_verilator.64.vmem --exec=console --non-interactive --exit-success='PASS.*\n' --exit-failure='((FAIL|FAULT).*\n)|(BFV:[0-9a-f]{8})' no-op
+Invoking test: sw/host/opentitantool/opentitantool --top=egret --rcfile= --logging=info --interface=verilator --verilator-bin=hw/build.verilator_real/lowrisc_dv_top_egret_chip_verilator_sim_0.1/sim-verilator/Vchip_sim_tb --verilator-rom=sw/device/lib/testing/test_rom/test_rom_sim_verilator.39.scr.vmem --verilator-otp=hw/top_egret/data/otp/img_rma.24.vmem --verilator-flash=sw/device/tests/uart_smoketest_sim_verilator.64.vmem --exec=console --non-interactive --exit-success='PASS.*\n' --exit-failure='((FAIL|FAULT).*\n)|(BFV:[0-9a-f]{8})' no-op
 [... INFO  ot_transport_verilator::subprocess] CWD: Ok(".../bazel-out/k8-fastbuild-ST-0276d9ae5970/bin/sw/device/tests/uart_smoketest_sim_verilator.bash.runfiles/_main")
 [... INFO  ot_transport_verilator::subprocess] Spawning verilator: "hw/build.verilator_real/lowrisc_dv_top_egret_chip_verilator_sim_0.1/sim-verilator/Vchip_sim_tb" "--meminit=rom0,sw/device/lib/testing/test_rom/test_rom_sim_verilator.39.scr.vmem --meminit=flash0,sw/device/tests/uart_smoketest_sim_verilator.64.vmem --meminit=otp,hw/top_egret/data/otp/img_rma.24.vmem"
 [... INFO  ot_transport_verilator::subprocess::stdout] Simulation of OpenTitan Egret

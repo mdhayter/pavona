@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -29,7 +30,9 @@ _OTT_FPGA_INTERFACE = {
 # CP and FT shared flags.
 _OPENOCD_BIN = "third_party/openocd/build_openocd/bin/openocd"
 _OPENOCD_ADAPTER_CONFIG = "external/openocd/tcl/interface/cmsis-dap.cfg"
+# The host tools have no default top, so the flags name it.
 _BASE_PROVISIONING_FLAGS = """
+    --top={top} \
     --interface={ott_intf} \
     --openocd={openocd_bin} \
     --openocd-adapter-config={openocd_cfg} \
@@ -61,6 +64,9 @@ class OtDut():
     fpga_dont_clear_bitstream: bool
     log_ujson_payloads: bool
     require_confirmation: bool = True
+    # The top of the DUT, which the host tools need: the device binaries and SKUs here are
+    # Egret's.
+    top: str = "egret"
 
     def _make_log_dir(self) -> None:
         self.log_dir = f"{self.logs_root_dir}/{str(self.device_id)[2:]}"
@@ -114,6 +120,7 @@ class OtDut():
         if self.fpga:
             # Set host flags and device binary for FPGA DUT.
             host_flags = host_flags.format(target=self.fpga,
+                                           top=self.top,
                                            ott_intf=_OTT_FPGA_INTERFACE[self.fpga],
                                            openocd_bin=openocd_bin,
                                            openocd_cfg=openocd_cfg)
@@ -214,6 +221,7 @@ class OtDut():
             # No need to load another bitstream, we will take over where CP
             # stage above left off.
             host_flags = host_flags.format(target=self.fpga,
+                                           top=self.top,
                                            ott_intf=_OTT_FPGA_INTERFACE[self.fpga],
                                            openocd_bin=openocd_bin,
                                            openocd_cfg=openocd_cfg)

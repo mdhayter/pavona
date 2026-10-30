@@ -1,5 +1,6 @@
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -414,6 +415,7 @@ otp_json(
 otp_alert_digest(
     name = "otp_json_alert_digest_cfg",
     otp_img = ":otp_json_owner_sw_cfg",
+    top = "dragonfly",
 )
 
 # The RAW OTP image only contains the LIFE_CYCLE partition, which is set to RAW

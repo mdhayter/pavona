@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -203,6 +204,7 @@ otp_json(
 otp_alert_digest(
     name = "alert_digest_cfg",
     otp_img = ":otp_json_owner_sw_cfg",
+    top = "egret",
 )
 
 # OTP *_SW_CFG and ROT_CREATOR_AUTH_* constants used to generate an FT

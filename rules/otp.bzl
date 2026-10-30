@@ -194,9 +194,10 @@ def _otp_alert_digest_impl(ctx):
     inputs = [ctx.file.otp_img]
     args = ctx.actions.args()
 
-    # The alert count comes from the description of the top being built for.
-    args.add("--rcfile=")
-    args.add("--top", ctx.attr._top[BuildSettingInfo].value)
+    # The alert count comes from the description of the image's top: the one named by the
+    # `top` attribute, or else the top being built for.
+    top = ctx.attr.top or ctx.attr._top[BuildSettingInfo].value
+    args.add_all(("--rcfile=", "--top", top))
     args.add_all(("otp", "alert-digest", ctx.file.otp_img))
     args.add("--output", file)
 
@@ -223,6 +224,10 @@ otp_alert_digest = rule(
         "otp_img": attr.label(
             allow_single_file = [".json", ".hjson"],
             doc = "The OTP image file containing alert_handler values.",
+        ),
+        "top": attr.string(
+            doc = "The top whose alert handler the image is for (such as `egret`). " +
+                  "Defaults to the //hw/top setting.",
         ),
         "_top": attr.label(default = "//hw/top:top"),
     },
