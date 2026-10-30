@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -12,7 +13,7 @@ use thiserror::Error;
 use ot_hal::dif::lc_ctrl::{
     DifLcCtrlState, LcCtrlReg, LcCtrlStatus, LcCtrlTransitionCmd, LcCtrlTransitionCtrl,
 };
-use ot_hal::top;
+use ot_hal::top::TopDescription;
 use ot_hal::util::multibits::MultiBitBool8;
 
 use crate::app::{TransportWrapper, UartRx};
@@ -195,11 +196,15 @@ pub fn trigger_lc_transition(
         jtag.write_lc_ctrl_reg(&LcCtrlReg::TransitionCtrl, 0)?;
     }
 
+    // Find the status register before starting, so that a failure leaves no transition behind.
+    let status_addr = status_reg_addr(transport, jtag.tap())?;
+
     // Initiate LC transition and poll status register until transition is completed.
     jtag.write_lc_ctrl_reg(&LcCtrlReg::TransitionCmd, LcCtrlTransitionCmd::START.bits())?;
 
-    wait_for_status(
+    wait_for_status_at(
         &mut *jtag,
+        status_addr,
         Duration::from_secs(3),
         LcCtrlStatus::TRANSITION_SUCCESSFUL,
     )
@@ -266,6 +271,10 @@ pub fn trigger_volatile_raw_unlock<'t>(
         return Err(LcTransitionError::VolatileRawUnlockSupported.into());
     }
 
+    // Find the status register on the TAP used after the transition before starting, so that a
+    // failure leaves no transition behind.
+    let status_addr = status_reg_addr(transport, post_transition_tap)?;
+
     // Select the requested JTAG TAP to connect to post-transition.
     if post_transition_tap == JtagTap::RiscvTap {
         transport.pin_strapping("PINMUX_TAP_LC")?.remove()?;
@@ -284,8 +293,9 @@ pub fn trigger_volatile_raw_unlock<'t>(
     }
 
     if expect_raw_unlock_supported {
-        wait_for_status(
+        wait_for_status_at(
             &mut *jtag,
+            status_addr,
             Duration::from_secs(3),
             LcCtrlStatus::TRANSITION_SUCCESSFUL,
         )
@@ -295,27 +305,63 @@ pub fn trigger_volatile_raw_unlock<'t>(
         if use_external_clk {
             status |= LcCtrlStatus::EXT_CLOCK_SWITCHED;
         }
-        wait_for_status(&mut *jtag, Duration::from_secs(3), status)
+        wait_for_status_at(&mut *jtag, status_addr, Duration::from_secs(3), status)
             .context("failed waiting for TOKEN_ERROR status.")?;
     }
     Ok(jtag)
 }
 
-pub fn wait_for_status(jtag: &mut dyn Jtag, timeout: Duration, status: LcCtrlStatus) -> Result<()> {
+/// Returns the address of lc_ctrl register `reg` in the hart address space of `top`.
+pub fn lc_ctrl_reg_addr(top: &TopDescription, reg: LcCtrlReg) -> Result<u32> {
+    let base = top.base_addr("lc_ctrl_regs")?;
+    u32::try_from(base)
+        .ok()
+        .and_then(|base| base.checked_add(reg as u32))
+        .with_context(|| {
+            format!("lc_ctrl register {reg:?} (base {base:#x}) is not a 32-bit address")
+        })
+}
+
+/// Returns the address of lc_ctrl's status register on `tap`: `None` on the LC TAP, which reads
+/// it without an address (and needs no top), the address in the selected top on the RISC-V TAP.
+fn status_reg_addr(transport: &TransportWrapper, tap: JtagTap) -> Result<Option<u32>> {
+    match tap {
+        JtagTap::LcTap => Ok(None),
+        JtagTap::RiscvTap => Ok(Some(lc_ctrl_reg_addr(transport.top()?, LcCtrlReg::Status)?)),
+    }
+}
+
+/// Waits until lc_ctrl's status has all of `status`. Over the RISC-V TAP, the status register is
+/// found in the transport's top.
+pub fn wait_for_status(
+    jtag: &mut dyn Jtag,
+    transport: &TransportWrapper,
+    timeout: Duration,
+    status: LcCtrlStatus,
+) -> Result<()> {
+    let status_addr = status_reg_addr(transport, jtag.tap())?;
+    wait_for_status_at(jtag, status_addr, timeout, status)
+}
+
+/// As `wait_for_status`, with the status register's address from `status_reg_addr`.
+fn wait_for_status_at(
+    jtag: &mut dyn Jtag,
+    status_addr: Option<u32>,
+    timeout: Duration,
+    status: LcCtrlStatus,
+) -> Result<()> {
     let jtag_tap = jtag.tap();
 
     // Wait for LC controller to be ready.
     poll::poll_until(timeout, Duration::from_millis(1), || {
-        let polled_status = match jtag_tap {
-            JtagTap::LcTap => jtag.read_lc_ctrl_reg(&LcCtrlReg::Status).unwrap(),
-            JtagTap::RiscvTap => {
+        let polled_status = match (jtag_tap, status_addr) {
+            (JtagTap::LcTap, _) => jtag.read_lc_ctrl_reg(&LcCtrlReg::Status)?,
+            (JtagTap::RiscvTap, Some(addr)) => {
                 let mut status = [0u32];
-                jtag.read_memory32(
-                    top::LC_CTRL_REGS_BASE_ADDR as u32 + LcCtrlReg::Status as u32,
-                    &mut status,
-                )?;
+                jtag.read_memory32(addr, &mut status)?;
                 status[0]
             }
+            (JtagTap::RiscvTap, None) => bail!("no lc_ctrl status address for the RISC-V TAP"),
         };
 
         let polled_status =
