@@ -14,8 +14,9 @@ The description contains, for each address space, the base address and size of e
 device register block, memory and subrange (such as "mmio"). It also contains the
 top's enumerations, using the same names as the generated Rust code: alert handler
 peripherals and alerts, pinmux selections and pads, power manager wakeups and reset
-requests, reset manager software resets and clock manager clocks. For the clock manager it
-also gives whether it supports external clock bypass (the EXTCLK registers).
+requests, reset manager software resets and clock manager clocks. For the reset manager
+it gives the bit of each reset cause in RESET_INFO, and for the clock manager whether it
+supports external clock bypass (the EXTCLK registers).
 
 The IP block descriptions are read as topgen reads them: those of the top's own and
 generated IPs from the top's directory (by default the one containing the complete
@@ -32,6 +33,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from basegen.lib import Name
 from basegen.typing import ConfigT
 from reggen.lib import check_bool
 from topgen.lib import (RustArrayMapping, RustEnum, TopGen, find_module,
@@ -55,6 +57,12 @@ LITERAL_BASES = {"b": 2, "o": 8, "d": 10, "h": 16}
 IDCODE_TAP_TYPE_SHIFT = 12
 IDCODE_TAP_TYPE_DM = 1 << 0
 IDCODE_TAP_TYPE_LC = 1 << 1
+# The reset causes at the bottom of the reset manager's RESET_INFO register, before the
+# hardware reset requests (HW_REQ), named as the register's fields.
+RESET_INFO_FIXED = ["Por", "LowPowerExit", "SwReset"]
+# The clock manager's default for ext_clk_bypass (hw/ip_templates/clkmgr/data/
+# clkmgr.tpldesc.hjson).
+CLKMGR_EXT_CLK_BYPASS_DEFAULT = True
 
 
 def enum_dict(enum: RustEnum) -> Dict[str, int]:
@@ -165,6 +173,28 @@ def jtag_idcodes(text: str) -> Dict[str, int]:
     return idcodes
 
 
+def reset_info_bits(completecfg: ConfigT) -> Dict[str, int]:
+    """Return the bit of each reset cause in the reset manager's RESET_INFO register.
+
+    The layout is the reset manager's (hw/ip_templates/rstmgr/data/rstmgr.hjson.tpl): the
+    fixed causes, then a HW_REQ bit for each of the top's reset requests, which are the reset
+    manager's `reqs`: the peripheral requests (named as in the power manager's reset request
+    enum, such as AonTimerAonAonTimerRstReq), then the internal ones and the debug ones (named
+    as in the top config, such as MainPwr, Esc and Ndm).
+    """
+    bits = {name: bit for bit, name in enumerate(RESET_INFO_FIXED)}
+    requests = completecfg.get("reset_requests", {})
+    names = [(Name.from_snake_case(request["module"]) +
+              Name.from_snake_case(request["name"])).as_camel_case()
+             for request in requests.get("peripheral", [])]
+    names += [request["name"] for kind in ("int", "debug") for request in requests.get(kind, [])]
+    for name in names:
+        if name in bits:
+            raise ValueError(f"Reset cause {name} appears twice in RESET_INFO")
+        bits[name] = len(bits)
+    return bits
+
+
 def host_description(completecfg: ConfigT, name_to_block: IpBlocksT,
                      jtag_id_pkg_text: Optional[str] = None) -> Dict[str, object]:
     """Build the host description of a top from its loaded complete configuration."""
@@ -229,6 +259,7 @@ def host_description(completecfg: ConfigT, name_to_block: IpBlocksT,
     if find_module(modules, "rstmgr"):
         desc["rstmgr"] = {
             "sw_resets": enum_dict(helper.rstmgr_sw_rsts),
+            "reset_info": reset_info_bits(completecfg),
         }
 
     clkmgr = find_module(modules, "clkmgr")
