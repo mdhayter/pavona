@@ -1,10 +1,11 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::Parser;
 use regex::Regex;
 
@@ -14,7 +15,6 @@ use opentitanlib::io::jtag::{JtagTap, RiscvCsr, RiscvGpr, RiscvReg};
 use opentitanlib::test_utils::init::InitializeTest;
 use opentitanlib::uart::console::UartConsole;
 use ot_hal::dif::lc_ctrl::{DifLcCtrlState, LcCtrlReg};
-use ot_hal::top;
 use ot_hal::util::multibits::MultiBitBool8;
 
 #[derive(Debug, Parser)]
@@ -35,6 +35,16 @@ fn reset(transport: &TransportWrapper, strappings: &[&str]) -> Result<()> {
 }
 
 fn test_openocd(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
+    let top = transport.top()?;
+    // Ibex boots at 0x80 into the boot ROM, and the ROM's first instruction there jumps to 0x180
+    // into it: the ROM's layout, not the top's.
+    let rom_base = ["rom_ctrl_rom", "rom_ctrl0_rom"]
+        .iter()
+        .find_map(|name| top.base_addr(name).ok())
+        .with_context(|| format!("Top {} has no rom_ctrl_rom or rom_ctrl0_rom", top.name))?;
+    let rom_base = u32::try_from(rom_base).context("ROM base is not a 32-bit address")?;
+    let reset_vector = rom_base + 0x80;
+
     // Reset the device
     let uart = transport.uart("console")?;
 
@@ -59,7 +69,7 @@ fn test_openocd(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
         .connect(JtagTap::RiscvTap)?;
     jtag.halt()?;
     // Definitions for hardware registers
-    let lc_ctrl_base_addr = top::LC_CTRL_REGS_BASE_ADDR as u32;
+    let lc_ctrl_base_addr = top.base_addr("lc_ctrl_regs")? as u32;
     let lc_ctrl_transition_if_addr = lc_ctrl_base_addr + LcCtrlReg::ClaimTransitionIf.byte_offset();
     let lc_ctrl_state_addr = lc_ctrl_base_addr + LcCtrlReg::LcState.byte_offset();
     let lc_ctrl_transition_regwen_addr =
@@ -118,7 +128,7 @@ fn test_openocd(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
 
     // Test bulk read/writes by reading the content of the RAM, then overwrite it with
     // known values and try to read-back, we restore the content afterwards
-    let test_ram_addr = top::SRAM_CTRL_RET_AON_RAM_BASE_ADDR as u32;
+    let test_ram_addr = top.base_addr("sram_ctrl_ret_aon_ram")? as u32;
     const SIZE: usize = 20;
     let mut ram = [0u8; SIZE];
     assert_eq!(jtag.read_memory(test_ram_addr, &mut ram)?, SIZE);
@@ -157,16 +167,25 @@ fn test_openocd(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
     // Test reset
     //
     jtag.reset(/* run */ false)?;
-    // the reset address is 0x8080
-    assert_eq!(jtag.read_riscv_reg(&RiscvReg::Csr(RiscvCsr::DPC))?, 0x8080);
+    // the reset address is 0x80 into the ROM (0x8080 on Egret)
+    assert_eq!(
+        jtag.read_riscv_reg(&RiscvReg::Csr(RiscvCsr::DPC))?,
+        reset_vector
+    );
     jtag.step()?;
-    // the first instruction is a jump to 0x8180
-    assert_eq!(jtag.read_riscv_reg(&RiscvReg::Csr(RiscvCsr::DPC))?, 0x8180);
+    // the first instruction is a jump to 0x180 into the ROM (0x8180 on Egret)
+    assert_eq!(
+        jtag.read_riscv_reg(&RiscvReg::Csr(RiscvCsr::DPC))?,
+        rom_base + 0x180
+    );
     jtag.reset(/* run */ true)?;
     jtag.halt()?;
     // at this point the target must have execute at least one instruction so it should
     // not be at the reset vector anymore
-    assert_ne!(jtag.read_riscv_reg(&RiscvReg::Csr(RiscvCsr::DPC))?, 0x8080);
+    assert_ne!(
+        jtag.read_riscv_reg(&RiscvReg::Csr(RiscvCsr::DPC))?,
+        reset_vector
+    );
     jtag.resume()?;
 
     jtag.disconnect()?;
