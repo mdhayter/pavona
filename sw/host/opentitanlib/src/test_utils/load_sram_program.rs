@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -18,7 +19,7 @@ use object::{Object, ObjectSection, ObjectSegment, SectionKind};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use ot_hal::top;
+use ot_hal::top::TopDescription;
 use ot_hal::util::multibits::MultiBitBool4;
 
 use crate::impl_serializable_error;
@@ -80,9 +81,10 @@ impl SramProgramParams {
     pub fn load_and_execute(
         &self,
         jtag: &mut dyn Jtag,
+        top: &TopDescription,
         exec_mode: ExecutionMode,
     ) -> Result<ExecutionResult> {
-        load_and_execute_sram_program(jtag, &self.get_file(), exec_mode, self.skip_crc)
+        load_and_execute_sram_program(jtag, top, &self.get_file(), exec_mode, self.skip_crc)
     }
 }
 
@@ -322,8 +324,8 @@ pub fn load_sram_program(jtag: &mut dyn Jtag, file: &SramProgramFile) -> Result<
 ///
 /// This follows the memory layout used by the ROM [0].
 ///
-/// The Ibex core is initialized with a default ePMP configuration [3]
-/// when it starts. This configuration has no PMP entry for the RAM, only
+/// The Ibex core is initialized with a default ePMP configuration (on
+/// Egret, for example, [3]) when it starts. This configuration has no PMP entry for the RAM, only
 /// partial access to the MMIO region (e.g., RV_PLIC access is denied), and
 /// mseccfg.mmwp is set to 1 so accesses that don't match a PMP entry will
 /// be denied.
@@ -351,7 +353,51 @@ pub fn load_sram_program(jtag: &mut dyn Jtag, file: &SramProgramFile) -> Result<
 /// [1]: https://github.com/lowRISC/opentitan/issues/14978
 /// [2]: https://riscv.org/wp-content/uploads/2019/03/riscv-debug-release.pdf
 /// [3]: hw/top_egret/rtl/ibex_pmp_reset_pkg.sv
-pub fn prepare_epmp(jtag: &mut dyn Jtag) -> Result<()> {
+pub fn prepare_epmp(jtag: &mut dyn Jtag, top: &TopDescription) -> Result<()> {
+    write_epmp(jtag, &EpmpAddrs::new(top)?)
+}
+
+/// The PMP address registers that `prepare_epmp` writes, computed and checked before any CSR is
+/// written, so that a top whose ranges don't fit leaves the ePMP unchanged.
+struct EpmpAddrs {
+    /// SRAM, a NAPOT region.
+    pmpaddr15: u32,
+    /// MMIO, a TOR region from `pmpaddr10` to `pmpaddr11`.
+    pmpaddr10: u32,
+    pmpaddr11: u32,
+}
+
+impl EpmpAddrs {
+    fn new(top: &TopDescription) -> Result<Self> {
+        // SRAM: a NAPOT region, so its size must be a power of two (at least 8 bytes) and its
+        // base a multiple of it. For example, on Egret:
+        // hex((0x10000000 >> 2) | ((0x20000 - 1) >> 3)) = 0x4003fff
+        let sram = top.range("sram_ctrl_main_ram")?;
+        let base = u32::try_from(sram.base_addr).context("SRAM base is not a 32-bit address")?;
+        let size = u32::try_from(sram.size_bytes).context("SRAM size does not fit in 32 bits")?;
+        ensure!(
+            size >= 8 && size.is_power_of_two() && base.is_multiple_of(size),
+            "SRAM at {base:#x}, size {size:#x}, is not a NAPOT region for the ePMP"
+        );
+        let pmpaddr15 = (base >> 2) | ((size - 1) >> 3);
+
+        // MMIO: a TOR region, so any size, with word-aligned ends below 4 GiB.
+        let mmio = top.mmio()?;
+        let base = mmio.base_addr as u64;
+        let end = base + mmio.size_bytes as u64;
+        ensure!(
+            end <= 1 << 32 && base.is_multiple_of(4) && end.is_multiple_of(4),
+            "MMIO region {base:#x}..{end:#x} does not fit a TOR region of the ePMP"
+        );
+        Ok(EpmpAddrs {
+            pmpaddr15,
+            pmpaddr10: (base >> 2) as u32,
+            pmpaddr11: (end >> 2) as u32,
+        })
+    }
+}
+
+fn write_epmp(jtag: &mut dyn Jtag, addrs: &EpmpAddrs) -> Result<()> {
     // Setup ePMP for SRAM execution.
     log::info!("Configure ePMP for SRAM execution.");
     let pmpcfg3 = jtag.read_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPCFG3))?;
@@ -361,14 +407,8 @@ pub fn prepare_epmp(jtag: &mut dyn Jtag) -> Result<()> {
     log::info!("New value of pmpcfg3: {:x}", pmpcfg3);
     jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPCFG3), pmpcfg3)?;
     // Write pmpaddr15 to map the SRAM range.
-    // hex((0x10000000 >> 2) | ((0x20000 - 1) >> 3)) = 0x4003fff
-    let base = top::SRAM_CTRL_MAIN_RAM_BASE_ADDR as u32;
-    let size = top::SRAM_CTRL_MAIN_RAM_SIZE_BYTES as u32;
-    // Make sure that this is a power of two.
-    assert!(size & (size - 1) == 0);
-    let pmpaddr15 = (base >> 2) | ((size - 1) >> 3);
-    log::info!("New value of pmpaddr15: {:x}", pmpaddr15);
-    jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPADDR15), pmpaddr15)?;
+    log::info!("New value of pmpaddr15: {:x}", addrs.pmpaddr15);
+    jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPADDR15), addrs.pmpaddr15)?;
 
     // Setup ePMP for R/W access to MMIO region.
     log::info!("Configure ePMP for MMIO access.");
@@ -379,36 +419,37 @@ pub fn prepare_epmp(jtag: &mut dyn Jtag) -> Result<()> {
     log::info!("New value of pmpcfg2: {:x}", pmpcfg2);
     jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPCFG2), pmpcfg2)?;
     // Write pmpaddr10 and pmpaddr11 to map the MMIO range.
-    #[cfg(feature = "egret")]
-    let base = top::TOP_EGRET_MMIO_BASE_ADDR as u32;
-    #[cfg(feature = "egret")]
-    let size = top::TOP_EGRET_MMIO_SIZE_BYTES as u32;
-    #[cfg(feature = "dragonfly")]
-    let base = top::TOP_DRAGONFLY_MMIO_BASE_ADDR as u32;
-    #[cfg(feature = "dragonfly")]
-    let size = top::TOP_DRAGONFLY_MMIO_SIZE_BYTES as u32;
-    // make sure that this is a power of two
-    assert!(size & (size - 1) == 0);
-    let pmpaddr10 = base >> 2;
-    let pmpaddr11 = (base + size) >> 2;
-    log::info!("New value of pmpaddr10: {:x}", pmpaddr10);
-    log::info!("New value of pmpaddr11: {:x}", pmpaddr11);
-    jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPADDR10), pmpaddr10)?;
-    jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPADDR11), pmpaddr11)?;
+    log::info!("New value of pmpaddr10: {:x}", addrs.pmpaddr10);
+    log::info!("New value of pmpaddr11: {:x}", addrs.pmpaddr11);
+    jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPADDR10), addrs.pmpaddr10)?;
+    jtag.write_riscv_reg(&RiscvReg::Csr(RiscvCsr::PMPADDR11), addrs.pmpaddr11)?;
 
     Ok(())
 }
 
 /// Set up the sram_ctrl to execute code.
-pub fn prepare_sram_ctrl(jtag: &mut dyn Jtag) -> Result<()> {
-    const SRAM_CTRL_EXEC_REG_OFFSET: u32 =
-        (top::SRAM_CTRL_MAIN_REGS_BASE_ADDR as u32) + ot_bindgen_dif::SRAM_CTRL_EXEC_REG_OFFSET;
+pub fn prepare_sram_ctrl(jtag: &mut dyn Jtag, top: &TopDescription) -> Result<()> {
+    write_sram_ctrl_exec(jtag, sram_ctrl_exec_reg_addr(top)?)
+}
+
+/// The address of sram_ctrl's EXEC register in `top`.
+fn sram_ctrl_exec_reg_addr(top: &TopDescription) -> Result<u32> {
+    let base = top.base_addr("sram_ctrl_main_regs")?;
+    u32::try_from(base)
+        .ok()
+        .and_then(|base| base.checked_add(ot_bindgen_dif::SRAM_CTRL_EXEC_REG_OFFSET))
+        .with_context(|| {
+            format!("sram_ctrl EXEC register (base {base:#x}) is not a 32-bit address")
+        })
+}
+
+fn write_sram_ctrl_exec(jtag: &mut dyn Jtag, sram_ctrl_exec_reg_addr: u32) -> Result<()> {
     log::info!("Enabling execution from SRAM.");
     let mut sram_ctrl_exec = [0];
-    jtag.read_memory32(SRAM_CTRL_EXEC_REG_OFFSET, &mut sram_ctrl_exec)?;
+    jtag.read_memory32(sram_ctrl_exec_reg_addr, &mut sram_ctrl_exec)?;
     log::info!("Old value of sram_exec_en: {:x}", sram_ctrl_exec[0]);
     sram_ctrl_exec[0] = u8::from(MultiBitBool4::True) as u32;
-    jtag.write_memory32(SRAM_CTRL_EXEC_REG_OFFSET, &sram_ctrl_exec)?;
+    jtag.write_memory32(sram_ctrl_exec_reg_addr, &sram_ctrl_exec)?;
     log::info!("New value of sram_exec_en: {:x}", sram_ctrl_exec[0]);
     Ok(())
 }
@@ -416,12 +457,16 @@ pub fn prepare_sram_ctrl(jtag: &mut dyn Jtag) -> Result<()> {
 /// Execute an already loaded SRAM program. It takes care of setting up the ePMP.
 pub fn execute_sram_program(
     jtag: &mut dyn Jtag,
+    top: &TopDescription,
     prog_info: &SramProgramInfo,
     exec_mode: ExecutionMode,
     skip_crc: bool,
 ) -> Result<ExecutionResult> {
-    prepare_epmp(jtag)?;
-    prepare_sram_ctrl(jtag)?;
+    // Find every address first, so that a top without them changes nothing.
+    let epmp_addrs = EpmpAddrs::new(top)?;
+    let sram_ctrl_exec_reg_addr = sram_ctrl_exec_reg_addr(top)?;
+    write_epmp(jtag, &epmp_addrs)?;
+    write_sram_ctrl_exec(jtag, sram_ctrl_exec_reg_addr)?;
 
     // To avoid unexpected behaviors, we always make sure that the return address
     // points to an invalid address.
@@ -480,11 +525,12 @@ pub fn execute_sram_program(
 /// Loads and execute a SRAM program. It takes care of setting up the ePMP.
 pub fn load_and_execute_sram_program(
     jtag: &mut dyn Jtag,
+    top: &TopDescription,
     file: &SramProgramFile,
     exec_mode: ExecutionMode,
     skip_crc: bool,
 ) -> Result<ExecutionResult> {
     let prog_info = load_sram_program(jtag, file)?;
     // Never skip CRC check outside of a test.
-    execute_sram_program(jtag, &prog_info, exec_mode, skip_crc)
+    execute_sram_program(jtag, top, &prog_info, exec_mode, skip_crc)
 }
