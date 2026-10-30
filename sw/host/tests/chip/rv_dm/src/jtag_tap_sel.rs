@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -12,10 +13,9 @@ use opentitanlib::app::{TransportWrapper, UartRx};
 use opentitanlib::execute_test;
 use opentitanlib::io::jtag::JtagTap;
 use opentitanlib::test_utils::init::InitializeTest;
+use opentitanlib::test_utils::lc_transition;
 use opentitanlib::util::parse_int::ParseInt;
 use ot_hal::dif::lc_ctrl::{DifLcCtrlState, LcCtrlReg};
-
-use ot_hal::top;
 
 #[derive(Debug, Parser)]
 struct Opts {
@@ -28,6 +28,7 @@ struct Opts {
 }
 
 fn test_jtag_tap_sel(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
+    let top = transport.top()?;
     // Avoid watchdog timeout by entering bootstrap mode.
     transport.pin_strapping("ROM_BOOTSTRAP")?.apply()?;
 
@@ -82,7 +83,7 @@ fn test_jtag_tap_sel(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
     if let Ok(mut jtag) = jtag {
         let mut lc_state_rv = 0;
         jtag.read_memory32(
-            top::LC_CTRL_REGS_BASE_ADDR as u32 + LcCtrlReg::LcState as u32,
+            lc_transition::lc_ctrl_reg_addr(top, LcCtrlReg::LcState)?,
             core::slice::from_mut(&mut lc_state_rv),
         )?;
         let lc_state_rv = DifLcCtrlState::from_redundant_encoding(lc_state_rv)?;
