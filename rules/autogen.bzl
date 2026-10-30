@@ -160,7 +160,10 @@ def pavona_top_host_desc(name, completecfg, ip_descriptions, jtag_id_pkg = None,
     IPs under the top's directory (the parent of `completecfg`'s package), which
     may be in another repository, and every other IP under Pavona's `hw/ip`,
     whichever repository the top is in.
-    whichever repository the top is in. `jtag_id_pkg`, if given, is the top's
+    whichever repository the top is in. On a top whose otp_ctrl is generated
+    with ipgen, they must also include its ipconfig
+    (`ip_autogen/otp_ctrl/data/top_<topname>_otp_ctrl.ipconfig.hjson`), from
+    which the OTP memory map is read. `jtag_id_pkg`, if given, is the top's
     JTAG ID package, from which the TAP IDCODEs are read; without it the
     description has none.
     """
