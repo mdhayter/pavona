@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -10,6 +11,7 @@ load(
     "common_test_setup",
     "exec_env_as_dict",
     "exec_env_common_attrs",
+    "exec_env_test_args",
 )
 load(
     "@pavona_pavona//rules/pavona:transform.bzl",
@@ -134,7 +136,7 @@ def _test_dispatch(ctx, exec_env, firmware):
     test_cmd = ctx.expand_location(test_cmd, data_labels)
 
     # Get the pre-test_cmd args.
-    args = get_fallback(ctx, "attr.args", exec_env)
+    args = exec_env_test_args(ctx, exec_env)
     if ctx.attr.kind == "rom":
         # FIXME: This is a bit of inside-baseball: We know the opentitantool
         # args for a verilator based test will contain an argument with the

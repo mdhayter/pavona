@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -24,6 +25,7 @@ load(
     "common_test_setup",
     "exec_env_as_dict",
     "exec_env_common_attrs",
+    "exec_env_test_args",
 )
 load("//rules/pavona:toolchain.bzl", "LOCALTOOLS_TOOLCHAIN")
 
@@ -154,7 +156,7 @@ def _test_dispatch(ctx, exec_env, firmware):
     test_cmd = ctx.expand_location(test_cmd, data_labels)
 
     # Get the pre-test_cmd args.
-    args = get_fallback(ctx, "attr.args", exec_env)
+    args = exec_env_test_args(ctx, exec_env)
     args = " ".join(args).format(**param)
     args = ctx.expand_location(args, data_labels)
 
