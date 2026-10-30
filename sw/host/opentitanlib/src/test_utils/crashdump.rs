@@ -1,16 +1,36 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 
 use ot_hal::dif::rstmgr::{
     DifRstmgrResetInfo, RstmgrAlertInfoCtrl, RstmgrCpuInfoCtrl, RstmgrCpuRegwen, RstmgrReg,
 };
-use ot_hal::top;
 
 use crate::app::TransportWrapper;
 use crate::io::jtag::{JtagParams, JtagTap};
+
+// Only the rstmgr's base address comes from the selected top. The register offsets and fields
+// are those of the top the host tools were built for (ot_hal's rstmgr bindings), until the top
+// description gives them.
+
+/// Returns the addresses of rstmgr registers `regs` in the transport's top.
+fn rstmgr_reg_addrs<const N: usize>(
+    transport: &TransportWrapper,
+    regs: [RstmgrReg; N],
+) -> Result<[u32; N]> {
+    let base = transport.top()?.base_addr("rstmgr_aon")?;
+    let base32 = u32::try_from(base).ok();
+    let mut addrs = [0u32; N];
+    for (addr, reg) in addrs.iter_mut().zip(regs) {
+        *addr = base32
+            .and_then(|base| base.checked_add(reg as u32))
+            .with_context(|| format!("rstmgr {reg:?} (base {base:#x}) is not a 32-bit address"))?;
+    }
+    Ok(addrs)
+}
 
 /// Reads out CPU crashdump info over JTAG.
 ///
@@ -19,6 +39,15 @@ pub fn read_cpu_crashdump_data(
     transport: &TransportWrapper,
     jtag_params: &JtagParams,
 ) -> Result<()> {
+    let [cpu_regwen, cpu_info_attr, cpu_info_ctrl, cpu_info] = rstmgr_reg_addrs(
+        transport,
+        [
+            RstmgrReg::CpuRegwen,
+            RstmgrReg::CpuInfoAttr,
+            RstmgrReg::CpuInfoCtrl,
+            RstmgrReg::CpuInfo,
+        ],
+    )?;
     transport.pin_strapping("PINMUX_TAP_RISCV")?.apply()?;
     let mut jtag = jtag_params.create(transport)?.connect(JtagTap::RiscvTap)?;
 
@@ -26,30 +55,21 @@ pub fn read_cpu_crashdump_data(
     let mut buf = [0u32];
 
     // Make sure that CPU_INFO is writable.
-    jtag.read_memory32(
-        top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::CpuRegwen as u32,
-        &mut buf,
-    )?;
+    jtag.read_memory32(cpu_regwen, &mut buf)?;
     if buf[0] & RstmgrCpuRegwen::EN == 0 {
         bail!("CPU_REGWEN.EN is 0, cannot read CPU crash dump.");
     }
 
     let mut cpu_crashdump_info = [0u32; 16];
-    jtag.read_memory32(
-        top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::CpuInfoAttr as u32,
-        &mut buf,
-    )?;
+    jtag.read_memory32(cpu_info_attr, &mut buf)?;
     let len = buf[0];
     log::info!("CPU Crash Dump Info ({:?} words):", len);
     for i in 0..len {
         jtag.write_memory32(
-            top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::CpuInfoCtrl as u32,
+            cpu_info_ctrl,
             &[RstmgrCpuInfoCtrl::INDEX.emplace(i) | RstmgrCpuInfoCtrl::EN],
         )?;
-        jtag.read_memory32(
-            top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::CpuInfo as u32,
-            &mut buf,
-        )?;
+        jtag.read_memory32(cpu_info, &mut buf)?;
         cpu_crashdump_info[i as usize] = buf[0];
     }
     log::info!("  Current MTVAL         = 0x{:x?}", cpu_crashdump_info[0]);
@@ -74,25 +94,27 @@ pub fn read_alert_crashdump_data(
     transport: &TransportWrapper,
     jtag_params: &JtagParams,
 ) -> Result<()> {
+    let [alert_info_attr, alert_info_ctrl, alert_info] = rstmgr_reg_addrs(
+        transport,
+        [
+            RstmgrReg::AlertInfoAttr,
+            RstmgrReg::AlertInfoCtrl,
+            RstmgrReg::AlertInfo,
+        ],
+    )?;
     transport.pin_strapping("PINMUX_TAP_RISCV")?.apply()?;
     let mut jtag = jtag_params.create(transport)?.connect(JtagTap::RiscvTap)?;
 
     let mut buf = [0u32];
-    jtag.read_memory32(
-        top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::AlertInfoAttr as u32,
-        &mut buf,
-    )?;
+    jtag.read_memory32(alert_info_attr, &mut buf)?;
     let len = buf[0];
     log::info!("Alert Crash Dump Info ({:?} words):", len);
     for i in 0..len {
         jtag.write_memory32(
-            top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::AlertInfoCtrl as u32,
+            alert_info_ctrl,
             &[RstmgrAlertInfoCtrl::INDEX.emplace(i) | RstmgrAlertInfoCtrl::EN],
         )?;
-        jtag.read_memory32(
-            top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::AlertInfo as u32,
-            &mut buf,
-        )?;
+        jtag.read_memory32(alert_info, &mut buf)?;
         log::info!("  Word {:?} = 0x{:x?}", i, buf[0]);
     }
 
@@ -106,14 +128,12 @@ pub fn read_alert_crashdump_data(
 ///
 /// Assumes we are already in a TEST_UNLOCKED* state, and TAP straps are cleared.
 pub fn read_reset_reason(transport: &TransportWrapper, jtag_params: &JtagParams) -> Result<()> {
+    let [reset_info] = rstmgr_reg_addrs(transport, [RstmgrReg::ResetInfo])?;
     transport.pin_strapping("PINMUX_TAP_RISCV")?.apply()?;
     let mut jtag = jtag_params.create(transport)?.connect(JtagTap::RiscvTap)?;
 
     let mut buf = [0u32];
-    jtag.read_memory32(
-        top::RSTMGR_AON_BASE_ADDR as u32 + RstmgrReg::ResetInfo as u32,
-        &mut buf,
-    )?;
+    jtag.read_memory32(reset_info, &mut buf)?;
     let reset_reason = buf[0];
 
     log::info!("Reset Reasons:");
