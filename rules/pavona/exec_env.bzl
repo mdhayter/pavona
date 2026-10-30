@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -67,6 +68,21 @@ def getattr_path(obj, path, defval = _unbound):
     if val == _unbound:
         fail("Item '{}' not found in object".format(path))
     return val
+
+def exec_env_test_args(ctx, exec_env):
+    """Return the arguments given to a test harness before its test command.
+
+    They are the test's `args`, or else the exec env's, after `--top=<design>`, so that host
+    tools always know the top of the chip under test, even when a test or exec env gives its
+    own arguments. A later `--top` in them wins.
+
+    Args:
+      ctx: The rule context.
+      exec_env: The ExecEnvInfo provider.
+    Returns:
+      list of str: The arguments, before format and location substitution.
+    """
+    return ["--top={}".format(exec_env.design)] + get_fallback(ctx, "attr.args", exec_env)
 
 def exec_env_as_dict(ctx):
     """Initialize provider fields, possibly inheriting from a base provider.
