@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -246,6 +247,9 @@ impl OpenOcd {
 pub struct OpenOcdJtagChain {
     /// OpenOCD server instance.
     openocd: OpenOcd,
+    /// Expected IDCODEs of the debug module and life cycle controller TAPs.
+    dm_idcode: Option<u32>,
+    lc_idcode: Option<u32>,
 }
 
 /// Errors related to the OpenOCD server.
@@ -270,17 +274,42 @@ impl OpenOcdJtagChain {
         openocd.execute("transport select jtag")?;
         openocd.execute("scan_chain")?;
 
-        Ok(OpenOcdJtagChain { openocd })
+        Ok(OpenOcdJtagChain {
+            openocd,
+            dm_idcode: opts.dm_idcode,
+            lc_idcode: opts.lc_idcode,
+        })
     }
+}
+
+/// Returns the OpenOCD target configuration for `tap`, and the Tcl that sets the IDCODE it
+/// expects, if the top description gives one.
+///
+/// The configurations serve every top: they take the expected IDCODE from CPUTAPID, if set,
+/// and otherwise expect the Egret IDCODE they were written for. A CPUTAPID already set by the
+/// adapter configuration (for example for a chip with a partner IDCODE) takes precedence over
+/// the top description's. There is one CPUTAPID for both TAPs, so an adapter configuration
+/// that sets it makes the LC TAP expect the same IDCODE as the debug module TAP.
+fn tap_config(
+    tap: JtagTap,
+    dm_idcode: Option<u32>,
+    lc_idcode: Option<u32>,
+) -> (&'static str, Option<String>) {
+    let (target, idcode) = match tap {
+        JtagTap::RiscvTap => (include_str!(env!("openocd_riscv_target_cfg")), dm_idcode),
+        JtagTap::LcTap => (include_str!(env!("openocd_lc_target_cfg")), lc_idcode),
+    };
+    let set_idcode = idcode
+        .map(|idcode| format!("if {{![info exists CPUTAPID]}} {{set CPUTAPID {idcode:#010x}}}"));
+    (target, set_idcode)
 }
 
 impl JtagChain for OpenOcdJtagChain {
     fn connect(mut self: Box<Self>, tap: JtagTap) -> Result<Box<dyn Jtag>> {
-        // Pass through the config for the chosen TAP.
-        let target = match tap {
-            JtagTap::RiscvTap => include_str!(env!("openocd_riscv_target_cfg")),
-            JtagTap::LcTap => include_str!(env!("openocd_lc_target_cfg")),
-        };
+        let (target, set_idcode) = tap_config(tap, self.dm_idcode, self.lc_idcode);
+        if let Some(set_idcode) = set_idcode {
+            self.openocd.execute(&set_idcode)?;
+        }
         self.openocd.execute(target)?;
 
         // Capture outputs during initialization to see if error has occurred during the process.
@@ -605,5 +634,34 @@ impl Jtag for OpenOcdJtagTap {
             bail!("unexpected response: '{response}'");
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tap_config_sets_the_tap_idcode() {
+        let (target, set_idcode) =
+            tap_config(JtagTap::RiscvTap, Some(0x10001cdf), Some(0x10002cdf));
+        assert!(target.contains("_CPUTAPID"));
+        assert_eq!(
+            set_idcode.as_deref(),
+            Some("if {![info exists CPUTAPID]} {set CPUTAPID 0x10001cdf}")
+        );
+        let (lc_target, set_idcode) =
+            tap_config(JtagTap::LcTap, Some(0x10001cdf), Some(0x10002cdf));
+        assert_ne!(target, lc_target);
+        assert_eq!(
+            set_idcode.as_deref(),
+            Some("if {![info exists CPUTAPID]} {set CPUTAPID 0x10002cdf}")
+        );
+    }
+
+    #[test]
+    fn tap_config_without_idcodes_keeps_the_default() {
+        assert_eq!(tap_config(JtagTap::RiscvTap, None, None).1, None);
+        assert_eq!(tap_config(JtagTap::LcTap, Some(0x10001cdf), None).1, None);
     }
 }
