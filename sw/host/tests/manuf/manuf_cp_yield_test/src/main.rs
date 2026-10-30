@@ -37,6 +37,7 @@ struct Opts {
 }
 
 fn manuf_cp_yield_test(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
+    let top = transport.top()?;
     // Reset the chip, select the CPU TAP, and connect to it.
     transport
         .pin_strapping("PINMUX_TAP_RISCV")?
@@ -52,7 +53,7 @@ fn manuf_cp_yield_test(opts: &Opts, transport: &TransportWrapper) -> Result<()> 
         .connect(JtagTap::RiscvTap)
         .context("failed to connect to RISCV TAP over JTAG")?;
 
-    ExternalClock::enable(&mut *jtag, ClockSpeed::High)
+    ExternalClock::enable(&mut *jtag, top, ClockSpeed::High)
         .context("failed to enable external clock")?;
 
     // Read and write memory to verify connection.
@@ -67,7 +68,7 @@ fn manuf_cp_yield_test(opts: &Opts, transport: &TransportWrapper) -> Result<()> 
     )?;
     let mut encoded_lc_state = [0u32];
     jtag.read_memory32(
-        lc_ctrl_reg_addr(transport.top()?, LcCtrlReg::LcState)?,
+        lc_ctrl_reg_addr(top, LcCtrlReg::LcState)?,
         &mut encoded_lc_state,
     )?;
     assert_eq!(

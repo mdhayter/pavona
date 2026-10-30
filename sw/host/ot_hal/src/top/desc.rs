@@ -74,6 +74,13 @@ impl NameTable {
         self.0.is_empty()
     }
 
+    /// Returns the smallest value from 0 to `len() - 1` that no name has, if any: tables whose
+    /// values must run from 0 without gaps have none.
+    pub fn first_gap(&self) -> Option<u32> {
+        let values: std::collections::BTreeSet<u32> = self.0.values().copied().collect();
+        (0..self.len() as u32).find(|value| !values.contains(value))
+    }
+
     /// Iterates over the (name, value) pairs in name order.
     pub fn iter(&self) -> impl Iterator<Item = (&str, u32)> {
         self.0.iter().map(|(k, v)| (k.as_str(), *v))
@@ -142,7 +149,30 @@ pub struct TopDescription {
 impl TopDescription {
     /// Parses a description from its JSON text.
     pub fn from_json(json: &str) -> Result<Self> {
-        Ok(serde_json::from_str(json)?)
+        let desc: Self = serde_json::from_str(json)?;
+        desc.check()?;
+        Ok(desc)
+    }
+
+    /// Checks what host code relies on beyond the JSON's shape: the pinmux selections and MIO
+    /// outputs run from 0 without gaps, so that their number is the end marker of a list.
+    fn check(&self) -> Result<()> {
+        if let Some(pinmux) = &self.pinmux {
+            for (kind, table) in [
+                ("peripheral_in", &pinmux.peripheral_in),
+                ("insel", &pinmux.insel),
+                ("mio_out", &pinmux.mio_out),
+                ("outsel", &pinmux.outsel),
+            ] {
+                if let Some(gap) = table.first_gap() {
+                    bail!(
+                        "Top {}: pinmux {kind} has no value {gap}; its values must run from 0",
+                        self.name
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Loads a description from a `top_<top>.host.json` file.
@@ -344,7 +374,7 @@ mod tests {
                 }},
                 "pinmux": {
                     "num_mio_pads": 1, "num_dio_pads": 0,
-                    "peripheral_in": {}, "insel": {"ConstantZero": 0, "Ioa0": 2},
+                    "peripheral_in": {}, "insel": {"ConstantZero": 0, "ConstantOne": 1, "Ioa0": 2},
                     "mio_out": {}, "outsel": {}, "direct_pads": {}, "muxed_pads": {"Ioa0": 0}
                 },
                 "pwrmgr": {"wakeups": {}, "reset_requests": {}},
@@ -378,6 +408,23 @@ mod tests {
         let dragonfly = TopDescription::embedded("dragonfly").unwrap()?;
         assert!(!dragonfly.clkmgr()?.ext_clk_bypass);
         Ok(())
+    }
+
+    #[test]
+    fn pinmux_gap() {
+        let err = TopDescription::from_json(
+            r#"{
+                "name": "gappy",
+                "addr_spaces": {"hart": {"devices": {}, "memories": {}}},
+                "pinmux": {
+                    "num_mio_pads": 1, "num_dio_pads": 0,
+                    "peripheral_in": {}, "insel": {"ConstantZero": 0, "Ioa0": 2},
+                    "mio_out": {}, "outsel": {}, "direct_pads": {}, "muxed_pads": {"Ioa0": 0}
+                }
+            }"#,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("insel has no value 1"), "{err}");
     }
 
     #[test]
