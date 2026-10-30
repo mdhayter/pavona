@@ -1,9 +1,12 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
 use anyhow::Result;
 use clap::{Args, FromArgMatches};
+use ot_hal::top::TopDescription;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -146,6 +149,60 @@ pub struct BackendOpts {
     /// this argument must be specified if using JTAG.)
     #[arg(long)]
     pub openocd_adapter_config: Option<PathBuf>,
+
+    // Help text in `top_help()`, which lists the built-in tops.
+    #[arg(long, env = TOP_ENV_VAR, overrides_with = "top", help = top_help())]
+    pub top: Option<String>,
+}
+
+/// Environment variable naming the top to use when `--top` is not given on the command line.
+pub const TOP_ENV_VAR: &str = "TARGET_CHIP_TOP";
+
+fn top_help() -> String {
+    format!(
+        "Top of the chip: the name of a built-in top ({}) or the path of a \
+         `top_<top>.host.json` description. Defaults to the top these tools were built for. An \
+         empty value counts as not given. ${TOP_ENV_VAR} overrides a `--top` in the rcfile. \
+         `--top` may be given more than once; the last one wins.",
+        TopDescription::embedded_names()
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}
+
+/// The top selected by `args`: `--top` on the command line or in the rcfile, or
+/// $TARGET_CHIP_TOP, or else the top these tools were built for. An empty value counts as not
+/// given, also on the command line, where clap would not then read the environment variable.
+fn top_spec(args: &BackendOpts) -> Option<String> {
+    let non_empty = |top: &String| !top.is_empty();
+    args.top
+        .clone()
+        .filter(non_empty)
+        .or_else(|| std::env::var(TOP_ENV_VAR).ok().filter(non_empty))
+        .or_else(|| ot_hal::top::BUILT_FOR.map(String::from))
+}
+
+/// Removes `--top` from `args`, the arguments read from an rcfile, if $TARGET_CHIP_TOP is set,
+/// so that the environment variable overrides the rcfile but not the command line.
+pub fn drop_rcfile_top_if_env(args: &mut Vec<OsString>) {
+    if std::env::var_os(TOP_ENV_VAR).is_some_and(|v| !v.is_empty()) {
+        drop_top(args);
+    }
+}
+
+/// Removes `--top <value>` and `--top=<value>` from `args`. A `--top` followed by another
+/// option (or nothing) has no value to remove.
+fn drop_top(args: &mut Vec<OsString>) {
+    let mut kept = Vec::with_capacity(args.len());
+    let mut iter = std::mem::take(args).into_iter().peekable();
+    while let Some(arg) = iter.next() {
+        if arg == "--top" {
+            iter.next_if(|next| !next.to_str().is_some_and(|n| n.starts_with('-')));
+        } else if !arg.to_str().is_some_and(|a| a.starts_with("--top=")) {
+            kept.push(arg);
+        }
+    }
+    *args = kept;
 }
 
 #[derive(Error, Debug)]
@@ -165,6 +222,19 @@ pub fn create(args: &BackendOpts) -> Result<TransportWrapper> {
 
     let interface = env.get_interface();
 
+    // Load the top before the transport, which may start a simulation, so that a bad --top
+    // fails first. Without an interface, as for offline commands, it is loaded on first use, so
+    // that a command that doesn't need it doesn't fail on it.
+    let top_spec = top_spec(args);
+    let top = match &top_spec {
+        Some(spec) if !interface.is_empty() => {
+            let top = TopDescription::from_name_or_path(spec)?;
+            log::info!("Using top {}", top.name);
+            Some(top)
+        }
+        _ => None,
+    };
+
     let (backend, default_conf) = 'done: {
         for reg in inventory::iter::<InterfaceRegistration> {
             if interface == reg.name {
@@ -183,6 +253,9 @@ pub fn create(args: &BackendOpts) -> Result<TransportWrapper> {
         process_config_file(&mut env, conf_file)?
     }
     env.set_openocd_adapter_config(&args.openocd_adapter_config);
+    if let Some(spec) = top_spec {
+        env.set_top(spec, top);
+    }
     env.build(backend)
 }
 
@@ -201,3 +274,53 @@ impl Backend for EmptyBackend {
 }
 
 define_interface!("", EmptyBackend);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn drop_top_from_args() {
+        let mut args: Vec<OsString> = [
+            "tool",
+            "--top",
+            "egret",
+            "--interface=hyper310",
+            "--top=dragonfly",
+            "--topology",
+            "--conf",
+            "x.json",
+        ]
+        .iter()
+        .map(OsString::from)
+        .collect();
+        drop_top(&mut args);
+        assert_eq!(
+            args,
+            [
+                "tool",
+                "--interface=hyper310",
+                "--topology",
+                "--conf",
+                "x.json"
+            ]
+            .iter()
+            .map(OsString::from)
+            .collect::<Vec<_>>()
+        );
+
+        // A --top without a value leaves the next option alone.
+        let mut args: Vec<OsString> = ["tool", "--top", "--conf", "x.json", "--top"]
+            .iter()
+            .map(OsString::from)
+            .collect();
+        drop_top(&mut args);
+        assert_eq!(
+            args,
+            ["tool", "--conf", "x.json"]
+                .iter()
+                .map(OsString::from)
+                .collect::<Vec<_>>()
+        );
+    }
+}
