@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -130,6 +131,7 @@ fn prep_flash_for_cp_init(
     test_data: &ManufCpTestData,
     spi_console: &SpiConsoleDevice,
 ) -> Result<()> {
+    let top = transport.top()?;
     let test_sram_program: SramProgramParams = SramProgramParams {
         elf: opts.test_sram_elf.clone(),
         ..Default::default()
@@ -154,7 +156,7 @@ fn prep_flash_for_cp_init(
     jtag.reset(/*run=*/ false)?;
 
     // Load and execute the SRAM program that contains the provisioning code.
-    let result = test_sram_program.load_and_execute(&mut *jtag, ExecutionMode::Jump)?;
+    let result = test_sram_program.load_and_execute(&mut *jtag, top, ExecutionMode::Jump)?;
     match result {
         ExecutionResult::Executing => log::info!("SRAM program loaded and is executing."),
         _ => panic!("SRAM program load/execution failed: {:?}.", result),
@@ -181,6 +183,7 @@ fn check_cp_provisioning(
     test_data: &ManufCpTestData,
     spi_console: &SpiConsoleDevice,
 ) -> Result<()> {
+    let top = transport.top()?;
     // Reset the SPI console before loading the target firmware.
     spi_console.reset_frame_counter();
 
@@ -207,7 +210,7 @@ fn check_cp_provisioning(
     jtag.reset(/*run=*/ false)?;
 
     // Load and execute the SRAM program that contains the provisioning code.
-    let result = test_sram_program.load_and_execute(&mut *jtag, ExecutionMode::Jump)?;
+    let result = test_sram_program.load_and_execute(&mut *jtag, top, ExecutionMode::Jump)?;
     match result {
         ExecutionResult::Executing => log::info!("SRAM program loaded and is executing."),
         _ => panic!("SRAM program load/execution failed: {:?}.", result),

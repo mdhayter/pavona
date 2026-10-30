@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -31,6 +32,7 @@ struct Opts {
 }
 
 fn ibex_epmp_test(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
+    let top = transport.top()?;
     transport.pin_strapping("PINMUX_TAP_RISCV")?.apply()?;
     transport.reset(UartRx::Clear)?;
 
@@ -52,7 +54,7 @@ fn ibex_epmp_test(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
     // Load SRAM program
     match opts
         .sram_program
-        .load_and_execute(&mut *jtag, ExecutionMode::Jump)?
+        .load_and_execute(&mut *jtag, top, ExecutionMode::Jump)?
     {
         ExecutionResult::Executing => log::info!("program successfully started"),
         res => bail!("program execution failed: {:?}", res),

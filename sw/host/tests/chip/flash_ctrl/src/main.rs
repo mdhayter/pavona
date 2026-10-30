@@ -63,6 +63,7 @@ fn test_end(opts: &Opts, end_test_address: u32, transport: &TransportWrapper) ->
 }
 
 fn test_sram_load(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
+    let top = transport.top()?;
     // Connect to the RISC-V TAP.
     // Since the test runs in DEV mode, we need to enter bootstrap mode to
     // avoid triggering the watchdog timer.
@@ -88,7 +89,7 @@ fn test_sram_load(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
     jtag.halt()?;
 
     opts.sram_program
-        .load_and_execute(&mut *jtag, ExecutionMode::Jump)?;
+        .load_and_execute(&mut *jtag, top, ExecutionMode::Jump)?;
 
     jtag.disconnect()?;
 
