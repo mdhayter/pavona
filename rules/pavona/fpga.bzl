@@ -22,6 +22,7 @@ load(
     "common_test_setup",
     "exec_env_as_dict",
     "exec_env_common_attrs",
+    "exec_env_test_args",
 )
 load(
     "@pavona_pavona//rules/pavona:transform.bzl",
@@ -150,7 +151,7 @@ def _test_dispatch(ctx, exec_env, firmware):
     test_cmd = ctx.expand_location(test_cmd, data_labels)
 
     # Get the pre-test_cmd args.
-    args = get_fallback(ctx, "attr.args", exec_env)
+    args = exec_env_test_args(ctx, exec_env)
     args = " ".join(args).format(**param)
     args = ctx.expand_location(args, data_labels)
 

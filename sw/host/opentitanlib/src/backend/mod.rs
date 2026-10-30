@@ -161,8 +161,8 @@ pub const TOP_ENV_VAR: &str = "TARGET_CHIP_TOP";
 fn top_help() -> String {
     format!(
         "Top of the chip: the name of a built-in top ({}) or the path of a \
-         `top_<top>.host.json` description. Defaults to the top these tools were built for. An \
-         empty value counts as not given. ${TOP_ENV_VAR} overrides a `--top` in the rcfile. \
+         `top_<top>.host.json` description. There is no default: commands that need the top \
+         fail without one. An empty value counts as not given. ${TOP_ENV_VAR} overrides a `--top` in the rcfile. \
          `--top` may be given more than once; the last one wins.",
         TopDescription::embedded_names()
             .collect::<Vec<_>>()
@@ -170,16 +170,15 @@ fn top_help() -> String {
     )
 }
 
-/// The top selected by `args`: `--top` on the command line or in the rcfile, or
-/// $TARGET_CHIP_TOP, or else the top these tools were built for. An empty value counts as not
-/// given, also on the command line, where clap would not then read the environment variable.
+/// The top selected by `args`: `--top` on the command line or in the rcfile, or else
+/// $TARGET_CHIP_TOP. There is no default. An empty value counts as not given, also on the
+/// command line, where clap would not then read the environment variable.
 fn top_spec(args: &BackendOpts) -> Option<String> {
     let non_empty = |top: &String| !top.is_empty();
     args.top
         .clone()
         .filter(non_empty)
         .or_else(|| std::env::var(TOP_ENV_VAR).ok().filter(non_empty))
-        .or_else(|| ot_hal::top::BUILT_FOR.map(String::from))
 }
 
 /// Removes `--top` from `args`, the arguments read from an rcfile, if $TARGET_CHIP_TOP is set,
