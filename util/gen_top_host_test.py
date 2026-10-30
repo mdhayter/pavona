@@ -14,8 +14,9 @@ import sys
 import hjson
 import pytest
 
-from gen_top_host import REPO_TOP, host_description, jtag_idcodes, parse_localparams
-from topgen.lib import load_completecfg_and_blocks
+from gen_top_host import (REPO_TOP, host_description, jtag_idcodes, load_otp_mmap, otp_map,
+                          parse_localparams)
+from topgen.lib import load_completecfg_and_blocks, top_dir_of
 
 TOPS = ["egret", "dragonfly", "scafi_deprecated"]
 
@@ -65,7 +66,8 @@ def top(request):
     completecfg, name_to_block = load_completecfg_and_blocks(completecfg_path, REPO_TOP)
     jtag_id_pkg = REPO_TOP / f"hw/top_{request.param}/rtl/jtag_id_pkg.sv"
     return request.param, host_description(
-        completecfg, name_to_block, jtag_id_pkg.read_text() if jtag_id_pkg.exists() else None)
+        completecfg, name_to_block, jtag_id_pkg.read_text() if jtag_id_pkg.exists() else None,
+        load_otp_mmap(completecfg, REPO_TOP, top_dir_of(completecfg_path)))
 
 
 def test_name(top):
@@ -294,6 +296,78 @@ def test_reset_info_dif(top):
     bits = desc["rstmgr"]["reset_info"]
     expected = dict(DIF_RESET_INFO[name], MainPwr=5, Esc=6, Ndm=7)
     assert {k: bits[k] for k in expected} == expected
+
+
+def test_registers(top):
+    """The register offsets match the constants that regtool generates for the IP."""
+    name, desc = top
+    if "otp_ctrl" not in desc["per_top_used_regs"]:
+        pytest.skip(f"{name} has no otp_ctrl")
+    registers = desc["per_top_used_regs"]["otp_ctrl"]
+    block = ip_hjson(name, "otp_ctrl")
+    assert registers["STATUS"] == 0x10
+    assert registers["DIRECT_ACCESS_CMD"] == registers["DIRECT_ACCESS_REGWEN"] + 4
+    num_errors = ip_param(block, "NumErrorEntries")
+    assert registers["ERR_CODE"] == {"offset": 0x18, "count": num_errors, "stride": 4}
+
+
+def test_multiregisters(top):
+    """A multiregister has one entry per replicated register, and every multiregister has
+    at least two registers."""
+    name, desc = top
+    registers = desc["per_top_used_regs"]
+    for ip, regs in registers.items():
+        for reg, entry in regs.items():
+            if isinstance(entry, dict):
+                assert entry["count"] > 1 and entry["stride"] >= 4, f"{ip}.{reg}"
+                assert f"{reg}_0" not in regs, f"{ip}.{reg}"
+
+
+def squash(name: str) -> str:
+    """Normalise an OTP partition or item name and a parameter name for comparison
+    (ROT_..._SHA2_256_HASH and RotCreator...Sha2_256Hash)."""
+    return name.replace("_", "").lower()
+
+
+def test_otp_map(top):
+    """Every partition and item matches the <Name>Offset / <Name>Size parameters of the OTP
+    controller, and the items of each partition lie inside it."""
+    name, desc = top
+    if "otp_ctrl" not in desc:
+        pytest.skip(f"{name} has no otp_ctrl generated with ipgen")
+    params = {squash(p["name"]): int(p["default"])
+              for p in ip_hjson(name, "otp_ctrl")["param_list"]
+              if p["name"].endswith(("Offset", "Size")) and p.get("default") is not None}
+    otp = desc["otp_ctrl"]
+    for kind in ("partitions", "items"):
+        for entry_name, entry in otp[kind].items():
+            assert params[squash(entry_name) + "offset"] == entry["offset"], entry_name
+            assert params[squash(entry_name) + "size"] == entry["size"], entry_name
+    for item_name, item in otp["items"].items():
+        part = otp["partitions"][item["partition"]]
+        assert part["offset"] <= item["offset"]
+        assert item["offset"] + item["size"] <= part["offset"] + part["size"], item_name
+    for part_name, part in otp["partitions"].items():
+        for marker in ("digest", "zer"):
+            if part[marker] is not None:
+                assert part[marker]["size"] == 8, (part_name, marker)
+    assert otp["partitions"]["SECRET0"]["secret"]
+    assert not otp["partitions"]["HW_CFG0"]["secret"]
+    assert otp["partitions"]["HW_CFG0"]["hw_digest"]
+    assert not otp["partitions"]["CREATOR_SW_CFG"]["hw_digest"]
+    for part_name, part in otp["partitions"].items():
+        if part["zer"] is not None:
+            zer = otp["items"][part_name + "_ZER"]
+            assert part["zer"] == {"offset": zer["offset"], "size": zer["size"]}, part_name
+
+
+
+def test_otp_map_duplicate_item():
+    def part(name, item):
+        return {"name": name, "offset": 0, "size": 8, "secret": False, "hw_digest": False,
+                "items": [{"name": item, "offset": 0, "size": 4, "isdigest": False}]}
+    with pytest.raises(ValueError, match="X is in partitions A and B"):
+        otp_map({"partitions": [part("A", "X"), part("B", "X")]})
 
 
 if __name__ == "__main__":
