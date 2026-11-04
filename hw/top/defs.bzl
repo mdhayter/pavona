@@ -298,6 +298,10 @@ def pavona_require_top(top):
     )
     ```
     """
+
+    # pavona_select_top() takes a tuple of tops as a key; a list can't be a dict key.
+    if type(top) == "list":
+        top = tuple(top)
     return pavona_select_top({top: []}, ["@platforms//:incompatible"])
 
 def _label_list(label):
