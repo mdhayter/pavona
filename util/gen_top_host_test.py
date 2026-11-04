@@ -15,7 +15,7 @@ import hjson
 import pytest
 
 from gen_top_host import (REPO_TOP, host_description, jtag_idcodes, load_otp_mmap, otp_map,
-                          parse_localparams)
+                          parse_localparams, register_offsets)
 from topgen.lib import load_completecfg_and_blocks, top_dir_of
 
 TOPS = ["egret", "dragonfly", "scafi_deprecated"]
@@ -99,6 +99,27 @@ def test_addresses(top):
             if const_name.endswith(("_BASE_ADDR", "_SIZE_BYTES")) and \
                     not const_name.startswith("SOC_PROXY_RAM_CTN_"):
                 assert const_name in expected, const_name
+
+
+def test_device_ips(top):
+    """Each device gives the type of its instance, and each IP block with register offsets
+    in the description has at least one device of that type."""
+    name, desc = top
+    gen_hjson = REPO_TOP / f"hw/top_{name}/data/autogen/top_{name}.gen.hjson"
+    types = {m["name"]: m["type"] for m in hjson.loads(gen_hjson.read_text())["module"]}
+    for regions in desc["addr_spaces"].values():
+        for device, region in regions["devices"].items():
+            # The device is named after its instance, with the interface name appended
+            # when the instance has more than one.
+            assert any(region["ip"] == ip and (device == inst or device.startswith(inst + "_"))
+                       for inst, ip in types.items()), device
+    hart = desc["addr_spaces"]["hart"]["devices"]
+    for ip in desc["per_top_used_regs"]:
+        assert any(region["ip"] == ip for region in hart.values()), ip
+    if name == "egret":
+        assert [d for d, r in hart.items() if r["ip"] == "uart"] == [f"uart{n}" for n in range(4)]
+        assert hart["otp_ctrl_core"]["ip"] == "otp_ctrl"
+        assert hart["pinmux_aon"]["ip"] == "pinmux"
 
 
 def test_enums(top):
@@ -312,10 +333,12 @@ def test_registers(top):
 
 
 def test_multiregisters(top):
-    """A multiregister has one entry per replicated register, and every multiregister has
-    at least two registers."""
+    """A multiregister has one entry per replicated register: the pinmux pad attributes
+    follow the pad counts, and every multiregister has at least two registers."""
     name, desc = top
     registers = desc["per_top_used_regs"]
+    assert registers["pinmux"]["MIO_PAD_ATTR"]["count"] == desc["pinmux"]["num_mio_pads"]
+    assert registers["pinmux"]["DIO_PAD_ATTR"]["count"] == desc["pinmux"]["num_dio_pads"]
     for ip, regs in registers.items():
         for reg, entry in regs.items():
             if isinstance(entry, dict):
@@ -360,6 +383,18 @@ def test_otp_map(top):
             zer = otp["items"][part_name + "_ZER"]
             assert part["zer"] == {"offset": zer["offset"], "size": zer["size"]}, part_name
 
+
+
+def test_register_blocks():
+    """An IP with several register blocks needs one named; a named block is used."""
+    completecfg_path = REPO_TOP / "hw/top_egret/data/autogen/top_egret.gen.hjson"
+    _, name_to_block = load_completecfg_and_blocks(completecfg_path, REPO_TOP)
+    lc_ctrl = name_to_block["lc_ctrl"]
+    with pytest.raises(ValueError, match="IP lc_ctrl has register blocks regs, dmi"):
+        register_offsets(lc_ctrl)
+    with pytest.raises(ValueError, match="no register block nope"):
+        register_offsets(lc_ctrl, "nope")
+    assert "LC_STATE" in register_offsets(lc_ctrl, "regs")
 
 
 def test_otp_map_duplicate_item():
