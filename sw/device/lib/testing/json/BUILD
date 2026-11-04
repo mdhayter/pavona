@@ -19,6 +19,16 @@ cc_library(
     deps = ["//sw/device/lib/ujson"],
 )
 
+# The ujson messages alone, for the host tools' Rust types (bindgen and ujson):
+# they do not depend on the top. Not for C code, which needs the functions the
+# header declares: use :gpio.
+cc_library(
+    name = "gpio_headers",
+    hdrs = ["gpio.h"],
+    visibility = ["//sw/host:__subpackages__"],
+    deps = ["//sw/device/lib/ujson"],
+)
+
 cc_library(
     name = "gpio",
     srcs = ["gpio.c"],
@@ -55,6 +65,16 @@ cc_library(
         "//hw/top:top_lib",
         "//sw/device/lib/ujson",
     ],
+)
+
+# The ujson messages alone, for the host tools' Rust types (bindgen and ujson):
+# they do not depend on the top. Not for C code, which needs the functions the
+# header declares: use :pinmux_config.
+cc_library(
+    name = "pinmux_config_headers",
+    hdrs = ["pinmux_config.h"],
+    visibility = ["//sw/host:__subpackages__"],
+    deps = ["//sw/device/lib/ujson"],
 )
 
 cc_library(
