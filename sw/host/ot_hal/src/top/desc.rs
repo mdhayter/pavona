@@ -28,12 +28,23 @@ pub struct AddrRange {
     pub size_bytes: usize,
 }
 
+/// A device register interface.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct Device {
+    #[serde(flatten)]
+    pub range: AddrRange,
+    /// The IP block type of the device's instance (`uart` for `uart0`). Required: a top's
+    /// `.host.json` generated before the field was added must be regenerated (this matters for
+    /// tops loaded by path).
+    pub ip: String,
+}
+
 /// The device, memory and named subranges (such as `mmio`) of one address space.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct AddrSpace {
     /// Device register interfaces, keyed by instance name, with the interface name appended
     /// when the instance has more than one (`uart0`, `lc_ctrl_regs`).
-    pub devices: BTreeMap<String, AddrRange>,
+    pub devices: BTreeMap<String, Device>,
     /// Memories, keyed by instance and memory name (`sram_ctrl_main_ram`).
     pub memories: BTreeMap<String, AddrRange>,
     #[serde(default)]
@@ -43,7 +54,20 @@ pub struct AddrSpace {
 impl AddrSpace {
     /// Looks up a device or memory by name.
     pub fn range(&self, name: &str) -> Option<&AddrRange> {
-        self.devices.get(name).or_else(|| self.memories.get(name))
+        self.devices
+            .get(name)
+            .map(|device| &device.range)
+            .or_else(|| self.memories.get(name))
+    }
+
+    /// Iterates over the devices of IP block type `ip` (`uart`), as (name, device) pairs in
+    /// name order. It yields every register interface of every instance: `lc_ctrl_regs` and
+    /// `lc_ctrl_dmi` for lc_ctrl, for example.
+    pub fn devices_of<'a>(&'a self, ip: &'a str) -> impl Iterator<Item = (&'a str, &'a Device)> {
+        self.devices
+            .iter()
+            .filter(move |(_, device)| device.ip == ip)
+            .map(|(name, device)| (name.as_str(), device))
     }
 }
 
@@ -204,7 +228,7 @@ pub struct TopDescription {
     pub rstmgr: Option<Rstmgr>,
     #[serde(default)]
     pub clkmgr: Option<Clkmgr>,
-    /// Register offsets of the IP blocks whose layouts differ between tops, by block type
+    /// Registers of the IP blocks that host code addresses by register, by block type
     /// (`otp_ctrl`) and register name (`DIRECT_ACCESS_CMD`, or `ERR_CODE` for the
     /// multiregister of `ERR_CODE_0`, `ERR_CODE_1`, ...). See `register_offset()`.
     #[serde(default)]
@@ -308,6 +332,16 @@ impl TopDescription {
             Some(range) => Ok(range),
             None => bail!("Top {} has no device or memory {name:?}", self.name),
         }
+    }
+
+    /// Iterates over the devices of IP block type `ip` (`uart`) in the hart address space, as
+    /// (name, device) pairs in name order: every register interface of every instance (see
+    /// `AddrSpace::devices_of()`).
+    pub fn devices_of<'a>(
+        &'a self,
+        ip: &'a str,
+    ) -> Result<impl Iterator<Item = (&'a str, &'a Device)>> {
+        Ok(self.addr_space(HART_ADDR_SPACE)?.devices_of(ip))
     }
 
     /// Returns the base address of device or memory `name` (`rstmgr_aon`, `sram_ctrl_main_ram`)
@@ -432,6 +466,26 @@ mod tests {
     }
 
     #[test]
+    fn embedded_devices_of() -> Result<()> {
+        let names = |top, ip| -> Result<Vec<String>> {
+            let desc = TopDescription::embedded(top).unwrap()?;
+            Ok(desc
+                .devices_of(ip)?
+                .map(|(name, _)| name.to_string())
+                .collect())
+        };
+        assert_eq!(
+            names("egret", "uart")?,
+            ["uart0", "uart1", "uart2", "uart3"]
+        );
+        assert_eq!(names("egret", "otp_ctrl")?, ["otp_ctrl_core"]);
+        assert_eq!(names("egret", "pinmux")?, ["pinmux_aon"]);
+        assert_eq!(names("dragonfly", "i2c")?, ["i2c0"]);
+        assert!(names("scafi_deprecated", "i2c")?.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn embedded_reset_info() -> Result<()> {
         let egret = TopDescription::embedded("egret").unwrap()?;
         assert_eq!(egret.reset_info_mask("Por")?, 1 << 0);
@@ -483,15 +537,26 @@ mod tests {
     #[test]
     fn embedded_registers() -> Result<()> {
         let egret = TopDescription::embedded("egret").unwrap()?;
+        assert_eq!(egret.register_offset("pinmux", "MIO_PAD_ATTR_0")?, 1024);
+        assert_eq!(
+            egret.register_offset("pinmux", "MIO_PAD_ATTR_46")?,
+            1024 + 46 * 4
+        );
+        // Past the end of the multiregister, the multiregister itself, and unknown names.
+        assert!(egret.register_offset("pinmux", "MIO_PAD_ATTR_47").is_err());
+        assert!(egret.register_offset("pinmux", "MIO_PAD_ATTR").is_err());
+        assert!(egret.register_offset("pinmux", "NO_SUCH_REG_0").is_err());
+        assert!(egret.register_offset("no_such_ip", "INTR_ENABLE").is_err());
         assert_eq!(
             egret.register_offset("otp_ctrl", "ERR_CODE_12")?,
             0x18 + 12 * 4
         );
-        // Past the end of the multiregister, the multiregister itself, and unknown names.
-        assert!(egret.register_offset("otp_ctrl", "ERR_CODE_99").is_err());
-        assert!(egret.register_offset("otp_ctrl", "ERR_CODE").is_err());
-        assert!(egret.register_offset("otp_ctrl", "NO_SUCH_REG_0").is_err());
-        assert!(egret.register_offset("no_such_ip", "INTR_ENABLE").is_err());
+        assert!(egret.register_offset("pwm", "INVERT").is_ok());
+        // Fixed blocks take their registers from hw/ip (`dif::<ip>_regs`), not the description.
+        assert!(egret.register_offset("uart", "INTR_ENABLE").is_err());
+        let dragonfly = TopDescription::embedded("dragonfly").unwrap()?;
+        assert_eq!(dragonfly.register_offset("pinmux", "MIO_PAD_ATTR_0")?, 180);
+        assert!(dragonfly.register_offset("pwm", "INVERT").is_err());
         Ok(())
     }
 
@@ -585,6 +650,60 @@ mod tests {
                 Some(digest_offset),
                 "{name}"
             );
+        }
+        Ok(())
+    }
+
+    /// The offsets of the per-top registers that the rv_dm csr_rw test uses match the DIF of
+    /// the top the host tools are built for.
+    #[cfg(any(feature = "egret", feature = "dragonfly"))]
+    #[test]
+    fn registers_match_dif() -> Result<()> {
+        use ot_bindgen_dif as dif;
+
+        let desc = TopDescription::embedded(crate::top::BUILT_FOR.unwrap()).unwrap()?;
+        let common = [
+            (
+                "alert_handler",
+                "INTR_ENABLE",
+                dif::ALERT_HANDLER_INTR_ENABLE_REG_OFFSET,
+            ),
+            ("gpio", "INTR_ENABLE", dif::GPIO_INTR_ENABLE_REG_OFFSET),
+            (
+                "otp_ctrl",
+                "INTR_ENABLE",
+                dif::OTP_CTRL_INTR_ENABLE_REG_OFFSET,
+            ),
+            (
+                "pinmux",
+                "MIO_PAD_ATTR_0",
+                dif::PINMUX_MIO_PAD_ATTR_0_REG_OFFSET,
+            ),
+            ("pwrmgr", "INTR_ENABLE", dif::PWRMGR_INTR_ENABLE_REG_OFFSET),
+            (
+                "rstmgr",
+                "CPU_INFO_CTRL",
+                dif::RSTMGR_CPU_INFO_CTRL_REG_OFFSET,
+            ),
+        ];
+        #[cfg(feature = "egret")]
+        let top_only = [
+            (
+                "flash_ctrl",
+                "INTR_ENABLE",
+                dif::FLASH_CTRL_INTR_ENABLE_REG_OFFSET,
+            ),
+            ("pwm", "INVERT", dif::PWM_INVERT_REG_OFFSET),
+            (
+                "sensor_ctrl",
+                "INTR_ENABLE",
+                dif::SENSOR_CTRL_INTR_ENABLE_REG_OFFSET,
+            ),
+        ];
+        #[cfg(feature = "dragonfly")]
+        let top_only: [(&str, &str, u32); 0] = [];
+        for (ip, reg, offset) in common.into_iter().chain(top_only) {
+            assert_eq!(desc.register_offset(ip, reg)?, offset, "{ip} {reg}");
         }
         Ok(())
     }
@@ -723,7 +842,7 @@ mod tests {
                 "SPDX-License-Identifier": "Apache-2.0",
                 "name": "test",
                 "addr_spaces": {"hart": {
-                    "devices": {"uart0": {"base_addr": 4096, "size_bytes": 64}},
+                    "devices": {"uart0": {"base_addr": 4096, "size_bytes": 64, "ip": "uart"}},
                     "memories": {"ram": {"base_addr": 8192, "size_bytes": 1024}},
                     "subranges": {"mmio": {"base_addr": 4096, "size_bytes": 4096}}
                 }},
