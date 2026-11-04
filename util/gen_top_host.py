@@ -81,11 +81,12 @@ RESET_INFO_FIXED = ["Por", "LowPowerExit", "SwReset"]
 # An IP with more than one register block (such as lc_ctrl: regs and dmi) is listed as
 # "<ip>:<block>"; its entry in the description is still under the IP's name.
 REGISTER_IPS = [
-    "alert_handler", "flash_ctrl", "gpio", "otp_ctrl", "pinmux", "pwm", "pwrmgr", "rstmgr",
-    "sensor_ctrl",
+    "alert_handler", "clkmgr", "flash_ctrl", "gpio", "otp_ctrl", "pinmux", "pwm", "pwrmgr",
+    "rstmgr", "sensor_ctrl",
 ]
 # The registers whose fields are under "per_top_used_fields", by IP block type.
 FIELD_REGISTERS = {
+    "clkmgr": ["EXTCLK_CTRL", "EXTCLK_CTRL_REGWEN", "EXTCLK_STATUS"],
     "otp_ctrl": ["DIRECT_ACCESS_CMD", "STATUS"],
     "rstmgr": ["ALERT_INFO_CTRL", "CPU_INFO_CTRL", "CPU_REGWEN"],
 }
