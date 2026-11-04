@@ -17,7 +17,7 @@ use opentitanlib::test_utils::init::InitializeTest;
 use opentitanlib::uart::console::UartConsole;
 use opentitanlib::util::parse_int::ParseInt;
 
-use ot_bindgen_dif as dif;
+use ot_hal::dif::acc_regs;
 use ot_hal::top::desc::HART_ADDR_SPACE;
 
 #[derive(Debug, Parser)]
@@ -74,14 +74,14 @@ fn test_mem_access(opts: &Opts, transport: &TransportWrapper) -> Result<()> {
         (
             "acc_imem",
             "acc",
-            dif::ACC_IMEM_REG_OFFSET,
-            Some(dif::ACC_IMEM_SIZE_BYTES),
+            acc_regs::ACC_IMEM_REG_OFFSET as u32,
+            Some(acc_regs::ACC_IMEM_SIZE_BYTES),
         ),
         (
             "acc_dmem",
             "acc",
-            dif::ACC_DMEM_REG_OFFSET,
-            Some(dif::ACC_DMEM_SIZE_BYTES),
+            acc_regs::ACC_DMEM_REG_OFFSET as u32,
+            Some(acc_regs::ACC_DMEM_SIZE_BYTES),
         ),
     ] {
         let Some(range) = hart.range(range_name) else {

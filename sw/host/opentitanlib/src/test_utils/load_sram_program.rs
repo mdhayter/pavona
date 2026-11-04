@@ -437,7 +437,9 @@ fn sram_ctrl_exec_reg_addr(top: &TopDescription) -> Result<u32> {
     let base = top.base_addr("sram_ctrl_main_regs")?;
     u32::try_from(base)
         .ok()
-        .and_then(|base| base.checked_add(ot_bindgen_dif::SRAM_CTRL_EXEC_REG_OFFSET))
+        .and_then(|base| {
+            base.checked_add(ot_hal::dif::sram_ctrl_regs::SRAM_CTRL_EXEC_REG_OFFSET as u32)
+        })
         .with_context(|| {
             format!("sram_ctrl EXEC register (base {base:#x}) is not a 32-bit address")
         })
