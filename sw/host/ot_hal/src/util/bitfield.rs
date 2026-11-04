@@ -1,8 +1,10 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
 /// Represents a single field of bits within a u32 word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BitField {
     /// Number of bits into the word that the field starts.
     pub offset: u32,
@@ -28,7 +30,11 @@ impl BitField {
 
     /// Returns the bit-mask of this bitfield.
     pub const fn mask(&self) -> u32 {
-        let mask = (1 << self.size) - 1;
+        // A 32-bit field is all ones; 1 << 32 would overflow.
+        let mask = match 1u32.checked_shl(self.size) {
+            Some(bit) => bit - 1,
+            None => u32::MAX,
+        };
         mask << self.offset
     }
 }
@@ -44,5 +50,15 @@ mod test {
         assert_eq!(bitfield.mask(), 0b0011100);
         assert_eq!(bitfield.extract(0b1110111), 0b101);
         assert_eq!(bitfield.emplace(0b101), 0b0010100);
+    }
+
+    #[test]
+    fn full_width() {
+        let bitfield = BitField {
+            offset: 0,
+            size: 32,
+        };
+        assert_eq!(bitfield.mask(), u32::MAX);
+        assert_eq!(bitfield.extract(0x1234_5678), 0x1234_5678);
     }
 }
