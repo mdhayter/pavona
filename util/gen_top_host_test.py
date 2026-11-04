@@ -14,8 +14,9 @@ import sys
 import hjson
 import pytest
 
-from gen_top_host import (FIELD_REGISTERS, REPO_TOP, host_description, jtag_idcodes,
-                          load_otp_mmap, otp_map, parse_localparams, register_offsets)
+from gen_top_host import (FIELD_REGISTERS, REPO_TOP, alert_classes, host_description,
+                          jtag_idcodes, load_otp_mmap, otp_map, parse_localparams,
+                          register_offsets)
 from topgen.lib import load_completecfg_and_blocks, top_dir_of
 
 TOPS = ["egret", "dragonfly", "scafi_deprecated"]
@@ -318,6 +319,45 @@ def test_reset_info_dif(top):
     bits = desc["rstmgr"]["reset_info"]
     expected = dict(DIF_RESET_INFO[name], MainPwr=5, Esc=6, Ndm=7)
     assert {k: bits[k] for k in expected} == expected
+
+
+def test_alert_classes(top):
+    """The alert handler's class configuration matches its parameters and register enums."""
+    name, desc = top
+    if "alert_handler" not in desc:
+        pytest.skip(f"{name} has no alert handler")
+    alert_handler = desc["alert_handler"]
+    block = ip_hjson(name, "alert_handler")
+    assert alert_handler["num_classes"] == ip_param(block, "N_CLASSES")
+    assert alert_handler["num_phases"] == ip_param(block, "N_PHASES")
+    assert alert_handler["num_local_alerts"] == ip_param(block, "N_LOC_ALERT")
+    values = alert_handler["class_values"]
+    assert len(values) == alert_handler["num_classes"]
+    assert sorted(values.values()) == list(range(len(values)))
+    multiregs = {
+        r["multireg"]["name"]: r["multireg"]
+        for r in block["registers"] if "multireg" in r
+    }
+    assert multiregs["LOC_ALERT_CLASS_SHADOWED"]["count"] == "N_LOC_ALERT"
+
+
+def test_alert_classes_one_register():
+    """A multiregister of one register is named without the _0 suffix."""
+    from types import SimpleNamespace as NS
+
+    def reg(name):
+        field = NS(enum=[NS(name="ClassA", value=0), NS(name="ClassB", value=1)])
+        return NS(name=name, fields=[field])
+
+    params = {"N_CLASSES": 2, "N_PHASES": 4, "N_LOC_ALERT": 1}
+    block = NS(name="alert_handler",
+               reg_blocks={None: NS(flat_regs=[reg("ALERT_CLASS_SHADOWED_0"),
+                                               reg("LOC_ALERT_CLASS_SHADOWED")])},
+               params=NS(get=lambda name: NS(expand_value=lambda _: params[name])))
+    assert alert_classes(block) == {
+        "num_classes": 2, "num_phases": 4, "num_local_alerts": 1,
+        "class_values": {"ClassA": 0, "ClassB": 1},
+    }
 
 
 def test_registers(top):
