@@ -68,6 +68,7 @@
       stage: V2S
       tests: ["clkmgr_shadow_reg_errors"]
     }
+  % if hint_names:
     {
       name: sec_cm_idle_intersig_mubi
       desc: '''Verify the countermeasure(s) IDLE.INTERSIG.MUBI.
@@ -89,6 +90,7 @@
       stage: V2S
       tests: ["clkmgr_idle_intersig_mubi"]
     }
+  % endif
   % if ext_clk_bypass:
     {
       name: sec_cm_lc_ctrl_intersig_mubi

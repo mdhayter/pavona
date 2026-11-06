@@ -103,11 +103,13 @@
       name: clkmgr_clk_status
       uvm_test_seq: clkmgr_clk_status_vseq
     }
+  % if hint_names:
     {
       name: clkmgr_idle_intersig_mubi
       uvm_test_seq: clkmgr_trans_vseq
       run_opts: ["+clkmgr_mubi_mode=ClkmgrMubiIdle"]
     }
+  % endif
   % if ext_clk_bypass:
     {
       name: clkmgr_lc_ctrl_intersig_mubi
