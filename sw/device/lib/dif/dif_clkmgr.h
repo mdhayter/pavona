@@ -288,7 +288,8 @@ dif_result_t dif_clkmgr_find_hintable_clock(const dif_clkmgr_t *clkmgr,
  * @param clkmgr Clock Manager Handle.
  * @param clock Hintable Clock ID.
  * @param[out] is_enabled whether the clock is enabled or not.
- * @returns The result of the operation.
+ * @returns The result of the operation: `kDifUnavailable`, before any argument
+ * is checked, on a top with no hintable clocks.
  */
 OT_WARN_UNUSED_RESULT
 dif_result_t dif_clkmgr_hintable_clock_get_enabled(
@@ -309,7 +310,8 @@ dif_result_t dif_clkmgr_hintable_clock_get_enabled(
  * @param clkmgr Clock Manager Handle.
  * @param clock Hintable Clock ID.
  * @param new_state whether to enable or disable the clock.
- * @returns The result of the operation.
+ * @returns The result of the operation: `kDifUnavailable`, before any argument
+ * is checked, on a top with no hintable clocks.
  */
 OT_WARN_UNUSED_RESULT
 dif_result_t dif_clkmgr_hintable_clock_set_hint(
@@ -330,7 +332,8 @@ dif_result_t dif_clkmgr_hintable_clock_set_hint(
  * @param clock Hintable Clock ID.
  * @param[out] hinted_is_enabled the current software request (hint) for this
  * clock.
- * @returns The result of the operation.
+ * @returns The result of the operation: `kDifUnavailable`, before any argument
+ * is checked, on a top with no hintable clocks.
  */
 OT_WARN_UNUSED_RESULT
 dif_result_t dif_clkmgr_hintable_clock_get_hint(
