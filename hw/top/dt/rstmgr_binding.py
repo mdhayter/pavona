@@ -167,12 +167,12 @@ class RstmgrExt(Extension):
         for (idx, rst) in enumerate(self.ipconfig.sw_rsts_list()):
             sw_rsts[str(idx)] = Name.from_snake_case(rst)
         hw_reqs = {}
+        top_modules = {module["name"] for module in self.ip_helper.top_helper.top["module"]}
         for (idx, reset) in enumerate(self.ipconfig.hw_reset_req_list()):
-            # NOTE Scafi_Deprecated pretends to have an escalation signal but
-            # in fact does not have an alert_handler so we need to special case
-            # that. Similarly there is no rv_dm.
-            if self.ip_helper.top_helper.top["name"] == "scafi_deprecated" and \
-                    reset["module"] in ["alert_handler", "rv_dm"]:
+            # NOTE A top can list a reset request from a block it does not
+            # instantiate, such as alert_handler (the escalation signal) or
+            # rv_dm on Scafi_Deprecated, so treat the source as unknown then.
+            if reset["module"] not in top_modules:
                 inst_id = Name(["unknown"])
             else:
                 inst_id = Name.from_snake_case(reset["module"])
