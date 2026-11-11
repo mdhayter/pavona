@@ -128,7 +128,11 @@ def test_enums(top):
     enums = rust_enums(rust_source(name, "hart"))
     for (section, key), rust_name in RUST_ENUMS.items():
         if section in desc:
-            assert desc[section][key] == enums[rust_name], rust_name
+            want = desc[section][key]
+            # topgen leaves the hintable clocks enumeration out when it would be empty (other
+            # empty enumerations fail in topgen), so only an empty one may be missing.
+            assert want or rust_name in enums, f"{rust_name} is not in the Rust source"
+            assert enums.get(rust_name, {}) == want, rust_name
         else:
             assert rust_name not in enums, rust_name
 
