@@ -346,6 +346,37 @@ module top_${top["name"]} #(
   % endif
 % endfor
 
+<%
+  # A top with no life cycle controller or OTP can list debug enables as
+  # top-level signals. Tie each one listed so that debug is always enabled.
+  # Without OTP, also tie the OTP broadcast signals it lists, which the block
+  # above drives from otp_ctrl, to their defaults.
+  has_lc_ctrl = any(m["type"] == "lc_ctrl" for m in top["module"])
+  has_otp_ctrl = any(m.get("template_type") == "otp_ctrl" for m in top["module"])
+  otp_broadcast = ["otp_en_csrng_sw_app_read", "otp_en_sram_ifetch", "otp_device_id",
+                   "otp_manuf_state"]
+  rcv_signals = {f'{sig["inst_name"]}.{sig["name"]}': sig
+                 for sig in top["inter_signal"]["signals"] if sig["act"] == "rcv"}
+  top_ties = []
+  for s in top["inter_module"]["top"]:
+    sig = s.split(".")[-1]
+    if sig == "lc_hw_debug_en" and not has_lc_ctrl:
+      top_ties.append((s, "lc_ctrl_pkg::On",
+                       "No life cycle controller: debug is always enabled."))
+    elif sig == "otp_dis_rv_dm_late_debug" and not has_otp_ctrl:
+      top_ties.append((s, "prim_mubi_pkg::MuBi8True",
+                       "No OTP: late debug is enabled without software."))
+    elif sig in otp_broadcast and not has_otp_ctrl and s in rcv_signals:
+      top_ties.append((s, rcv_signals[s]["default"] or "'0",
+                       "No OTP: the receiver's default."))
+%>\
+% for s, value, why in top_ties:
+  // ${why}
+  assign ${s.replace(".", "_")} = ${value};
+% endfor
+% if top_ties:
+
+% endif
   // See #7978 This below is a hack.
   // This is because ast is a comportable-like module that sits outside
   // of top_${top["name"]}'s boundary.
