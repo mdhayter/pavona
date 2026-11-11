@@ -83,7 +83,7 @@ static dif_usbdev_t usbdev;
 #endif
 
 static dif_rv_plic_t plic;
-static const top_scafi_deprecated_plic_target_t kHart = kTopScafi_deprecatedPlicTargetIbex0;
+static const top_scafi_deprecated_plic_target_t kHart = kTopScafiDeprecatedPlicTargetIbex0;
 
 /**
  * Flag indicating which peripheral is under test.
@@ -876,7 +876,7 @@ bool test_main(void) {
   peripherals_init();
   check_hart_id((uint32_t)kHart);
   rv_plic_testutils_irq_range_enable(
-      &plic, kHart, kTopScafi_deprecatedPlicIrqIdNone + 1, kTopScafi_deprecatedPlicIrqIdLast);
+      &plic, kHart, kTopScafiDeprecatedPlicIrqIdNone + 1, kTopScafiDeprecatedPlicIrqIdLast);
   peripheral_irqs_clear();
   peripheral_irqs_enable();
   peripheral_irqs_trigger();
