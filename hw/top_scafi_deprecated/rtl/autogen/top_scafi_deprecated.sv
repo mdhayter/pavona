@@ -404,6 +404,9 @@ module top_scafi_deprecated #(
 
 
 
+  // No OTP: the receiver's default.
+  assign sram_ctrl_main_otp_en_sram_ifetch = prim_mubi_pkg::MuBi8False;
+
   // See #7978 This below is a hack.
   // This is because ast is a comportable-like module that sits outside
   // of top_scafi_deprecated's boundary.
