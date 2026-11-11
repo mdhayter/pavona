@@ -16,6 +16,8 @@ plics = lib.find_modules(top["module"], "rv_plic")
 irq_peripherals = [p for plic in plics for p in helper.irq_peripherals[plic["name"]][addr_space]
                    if (p.inst_name, top["name"]) not in IGNORE_PERIPHERALS]
 plic_names = [x["name"] for x in plics]
+## The top's name as in its generated C enums: kTopScafiDeprecated..., not kTopScafi_deprecated...
+top_camel = lib.Name.from_snake_case(top["name"]).as_camel_case()
 
 ## Get unique module names (not instance names) and the associated masks
 ## determining interrupt type and default behavior. The helper list is
@@ -80,7 +82,7 @@ static dif_${p.name}_t ${p.inst_name};
 
 % endfor
 static dif_rv_plic_t plic;
-static const top_${top["name"]}_plic_target_t kHart = kTop${top["name"].capitalize()}PlicTargetIbex0;
+static const top_${top["name"]}_plic_target_t kHart = kTop${top_camel}PlicTargetIbex0;
 
 /**
  * Flag indicating which peripheral is under test.
@@ -383,7 +385,7 @@ bool test_main(void) {
   peripherals_init();
   check_hart_id((uint32_t)kHart);
   rv_plic_testutils_irq_range_enable(
-      &plic, kHart, kTop${top["name"].capitalize()}PlicIrqIdNone + 1, kTop${top["name"].capitalize()}PlicIrqIdLast);
+      &plic, kHart, kTop${top_camel}PlicIrqIdNone + 1, kTop${top_camel}PlicIrqIdLast);
   peripheral_irqs_clear();
   peripheral_irqs_enable();
   peripheral_irqs_trigger();
