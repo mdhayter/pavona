@@ -3967,6 +3967,14 @@ pavona_test(
     name = "pwrmgr_smoketest",
     srcs = ["pwrmgr_smoketest.c"],
     exec_env = dicts.add(
+        pavona_test_envs(
+            ["fpga_test_rom"],
+            required_ips = [
+                "aon_timer",
+                "pwrmgr",
+                "rstmgr",
+            ],
+        ),
         EGRET_TEST_ENVS,
         EGRET_SILICON_OWNER_ROM_EXT_ENVS,
         {
@@ -4045,6 +4053,10 @@ pavona_test(
     name = "rstmgr_smoketest",
     srcs = ["rstmgr_smoketest.c"],
     exec_env = dicts.add(
+        pavona_test_envs(
+            ["fpga_test_rom"],
+            required_ips = ["rstmgr"],
+        ),
         EGRET_TEST_ENVS,
         EGRET_SILICON_OWNER_ROM_EXT_ENVS,
         DRAGONFLY_TEST_ENVS,
@@ -4874,6 +4886,10 @@ pavona_test(
     name = "sram_ctrl_smoketest",
     srcs = ["sram_ctrl_smoketest.c"],
     exec_env = dicts.add(
+        pavona_test_envs(
+            ["fpga_test_rom"],
+            required_ips = ["sram_ctrl"],
+        ),
         EGRET_TEST_ENVS,
         EGRET_SILICON_OWNER_ROM_EXT_ENVS,
         DRAGONFLY_TEST_ENVS,
@@ -4886,7 +4902,6 @@ pavona_test(
         "//sw/device/lib/dif:sram_ctrl",
         "//sw/device/lib/runtime:log",
         "//sw/device/lib/testing/test_framework:ottf_main",
-        "//sw/device/silicon_creator/lib/drivers:retention_sram",
     ],
 )
 
