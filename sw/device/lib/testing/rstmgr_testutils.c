@@ -8,10 +8,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "hw/top/dt/rstmgr.h"
 #include "sw/device/lib/base/mmio.h"
 #include "sw/device/lib/dif/dif_rstmgr.h"
 #include "sw/device/lib/testing/test_framework/check.h"
+#ifdef HAS_RETENTION_RAM
 #include "sw/device/silicon_creator/lib/drivers/retention_sram.h"
+#endif
 
 #define MODULE_ID MAKE_MODULE_ID('r', 'm', 'g')
 
@@ -104,6 +107,7 @@ status_t rstmgr_testutils_post_reset(
   return OK_STATUS();
 }
 
+#ifdef HAS_RETENTION_RAM
 dif_rstmgr_reset_info_bitfield_t rstmgr_testutils_reason_get(void) {
   return retention_sram_get()->creator.reset_reasons;
 }
@@ -111,3 +115,33 @@ dif_rstmgr_reset_info_bitfield_t rstmgr_testutils_reason_get(void) {
 void rstmgr_testutils_reason_clear(void) {
   retention_sram_get()->creator.reset_reasons = 0;
 }
+#else
+// Without retention RAM, the test ROM leaves the reason in RESET_INFO, where
+// it accumulates across resets until cleared. Like the ROM with retention RAM,
+// take this boot's reason from RESET_INFO once, the first time it is needed,
+// and clear the register, so that the next boot sees only its own reason.
+// `.bss` is zeroed at every boot, so `reason_latched` starts false.
+static bool reason_latched;
+static dif_rstmgr_reset_info_bitfield_t reason;
+
+static void reason_latch(void) {
+  if (reason_latched) {
+    return;
+  }
+  dif_rstmgr_t rstmgr;
+  CHECK_DIF_OK(dif_rstmgr_init_from_dt(kDtRstmgrAon, &rstmgr));
+  CHECK_DIF_OK(dif_rstmgr_reset_info_get(&rstmgr, &reason));
+  CHECK_DIF_OK(dif_rstmgr_reset_info_clear(&rstmgr));
+  reason_latched = true;
+}
+
+dif_rstmgr_reset_info_bitfield_t rstmgr_testutils_reason_get(void) {
+  reason_latch();
+  return reason;
+}
+
+void rstmgr_testutils_reason_clear(void) {
+  reason_latch();
+  reason = 0;
+}
+#endif

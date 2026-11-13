@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -105,14 +106,19 @@ status_t rstmgr_testutils_post_reset(
     size_t cpu_dump_size);
 
 /**
- * Gets the reason for a reset in retention SRAM.
+ * Gets the reason for a reset, from retention SRAM where the ROM saved it, or
+ * on tops without retention SRAM from the reset manager: there the first call
+ * in a boot (to this or to `rstmgr_testutils_reason_clear()`) reads
+ * RESET_INFO and clears it, so that the next boot sees only its own reason,
+ * and later calls return the same value.
  *
  * @returns reset reason
  */
 dif_rstmgr_reset_info_bitfield_t rstmgr_testutils_reason_get(void);
 
 /**
- * Clears the reset information in Retention SRAM
+ * Clears the reset information in retention SRAM, or on tops without
+ * retention SRAM this boot's reason (see `rstmgr_testutils_reason_get()`).
  */
 void rstmgr_testutils_reason_clear(void);
 
