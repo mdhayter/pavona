@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -27,8 +28,8 @@
 #include "sw/device/silicon_creator/lib/drivers/retention_sram.h"
 #endif
 
-// FIXME disabled for now
-#ifndef OPENTITAN_IS_DRAGONFLY
+// Bootstrap writes the flash.
+#ifdef HAS_FLASH_CTRL
 #include "sw/device/silicon_creator/rom/bootstrap.h"
 #endif
 
@@ -227,8 +228,7 @@ bool rom_test_main(void) {
     LOG_INFO("TestROM:%08x", fpga);
   }
 
-  // FIXME Disabled for now
-#ifndef OPENTITAN_IS_DRAGONFLY
+#ifdef HAS_FLASH_CTRL
   if (bootstrap_requested() == kHardenedBoolTrue) {
     // This log statement is used to synchronize the rom and DV testbench
     // for specific test cases.
