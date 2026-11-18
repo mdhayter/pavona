@@ -42,6 +42,10 @@
 #include "hw/top/flash_ctrl_regs.h"
 #endif
 
+#if !defined(HAS_ROM_CTRL1) && !defined(HAS_FLASH_CTRL)
+#error "The test ROM needs flash or a second ROM to boot from"
+#endif
+
 #ifdef HAS_OTP_CTRL
 #include "hw/top/dt/otp_ctrl.h"
 
