@@ -49,6 +49,7 @@ The following attributes have a well-defined meaning in the codebase.
 - `hjson`: label string of the complete Hjson description file of the top created by `topgen`.
 - `top_lib`: label string of the top's `cc_library` created by `topgen`. This library contains all the top-specific constants.
 - `top_ld`: label string of the top's `ld_library` created by `topgen`. This library contains all the top-specific linker constants.
+- `test_pinout`: label string of the top's test pinout `cc_library`, which implements `sw/device/lib/testing/test_pinout.h`: the pads that the test utilities connect (UART, I2C, SPI host, GPIO) on each platform. `//hw/top:test_pinout` selects the active top's.
 
 Example for Egret:
 ```py
