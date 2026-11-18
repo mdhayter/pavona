@@ -153,6 +153,52 @@ def pavona_select_ips(cases, default):
         branches["@pavona_pavona//hw/top:is_{}".format(top.name)] = value
     return select(branches)
 
+def pavona_test_envs(roles, value = None):
+    """
+    Return an `exec_env` dictionary for `pavona_test` with, for every registered
+    top, its execution environment for each of the requested roles. A top names
+    its environments by role in its `test_envs` attribute, for example
+    `test_envs = {"sim_verilator": "//hw/top_egret:sim_verilator"}`; a top
+    without the attribute, or without a role, gets nothing for it. A test that
+    asks for roles instead of naming environments then also runs on tops added
+    later, including tops registered outside this repository.
+
+    `value` is the value for every environment in the dictionary, whatever its
+    role (the name of an override parameter, or `None`). Combine with explicitly
+    named environments using `|`.
+
+    The environments are returned as canonical label strings, so that they name
+    the same targets from a BUILD file in any repository; when this repository
+    is the main one, a label in it is returned as `//pkg:name`, as tests here
+    write it. (When another repository is the main one, a label in that one
+    keeps its `@@//` form: `//pkg:name` would name a package of this
+    repository.) A top outside this repository should therefore give its environments as
+    `str(Label("//..."))`. As for any `exec_env`, each environment must be in its
+    top's directory or have a name starting with `top_<top>`, and its name must
+    contain `fpga`, `verilator`, `dv`, `silicon` or `qemu`, unless `value` names
+    the parameters (see `exec_env_to_top_map()` and `pavona_test`).
+
+    Example:
+    ```python
+    pavona_test(
+      name = "my_test",
+      exec_env = pavona_test_envs(["sim_dv", "sim_verilator"]) | {
+        "//hw/top_egret:fpga_cw310_test_rom": None,
+      },
+    )
+    ```
+    """
+    envs = {}
+    for top in ALL_TOPS:
+        top_envs = top.attrs.get("test_envs", {})
+        for role in roles:
+            if role in top_envs:
+                env = str(Label(top_envs[role]))
+                if env.startswith("@@//") and Label("//hw/top:defs.bzl").repo_name == "":
+                    env = env.removeprefix("@@")
+                envs[env] = value
+    return envs
+
 def pavona_select_top(values, default):
     """
     Select a value based on the top. If no top matches, a default

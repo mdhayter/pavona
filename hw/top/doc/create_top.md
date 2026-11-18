@@ -187,18 +187,40 @@ Once done, you should be able to compile a test ROM for your top by running:
 
 ### Adding your execution environment to tests
 
-This is usually done in two ways:
-- manually add a `//hw/top_match:sim_dv` to the `exec_env` attribute of a test, see [`example_test_from_rom`](../../../sw/device/tests/BUILD) for example:
+This is usually done in three ways:
+- name your environments by role in the `test_envs` attribute of your top's description (see [top description](top_desc.md)).
+  Tests that ask for a role with `pavona_test_envs()` then run on your top with no change to their BUILD file:
 ```py
+# In hw/top_matcha/defs.bzl:
+MATCHA = pavona_top(
+    name = "matcha",
+    # ...
+    test_envs = {
+        "sim_dv": "//hw/top_matcha:sim_dv",
+        "sim_verilator": "//hw/top_matcha:sim_verilator",
+    },
+)
+
+# In sw/device/tests/BUILD:
 pavona_test(
     name = "example_test_from_rom",
     srcs = ["example_test_from_rom.c"],
-    exec_env = {
-        "//hw/top_egret:sim_dv": None,
+    exec_env = pavona_test_envs([
+        "sim_dv",
+        "sim_verilator",
+    ]),
+    # ...
+)
+```
+- manually add a `//hw/top_matcha:sim_dv` to the `exec_env` attribute of a test that lists its environments by label:
+```py
+pavona_test(
+    name = "my_test",
+    srcs = ["my_test.c"],
+    exec_env = pavona_test_envs(["sim_dv"]) | {
         "//hw/top_egret:sim_verilator": None,
-        "//hw/top_dragonfly:sim_dv": None,
         # NEW:
-        "//hw/top_matcha:sim_dv": None,
+        "//hw/top_matcha:sim_verilator": None,
     },
     # ...
 )
