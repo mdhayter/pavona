@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -67,8 +68,13 @@ status_t rstmgr_testutils_pre_reset(const dif_rstmgr_t *rstmgr) {
   // Clear reset_info.
   rstmgr_testutils_reason_clear();
 
-  // Enable alert and cpu dump capture, even if the test doesn't read it.
-  TRY(dif_rstmgr_alert_info_set_enabled(rstmgr, kDifToggleEnabled));
+  // Enable alert and cpu dump capture, even if the test doesn't read it. Tops
+  // without an alert handler have no alert dump.
+  dif_result_t alert_info =
+      dif_rstmgr_alert_info_set_enabled(rstmgr, kDifToggleEnabled);
+  if (alert_info != kDifUnavailable) {
+    TRY(alert_info);
+  }
   TRY(dif_rstmgr_cpu_info_set_enabled(rstmgr, kDifToggleEnabled));
   return OK_STATUS();
 }
