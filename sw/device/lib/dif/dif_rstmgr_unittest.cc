@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -168,6 +169,7 @@ TEST_F(ResetCausesClearTest, Success) {
   EXPECT_DIF_OK(dif_rstmgr_reset_info_clear(&rstmgr_));
 }
 
+#if OPENTITAN_RSTMGR_HAS_ALERT_INFO_CAPTURE
 class AlertInfoSetTest : public RstmgrTest {};
 
 TEST_F(AlertInfoSetTest, NullArgs) {
@@ -353,6 +355,35 @@ TEST_F(AlertInfoDumpReadTest, SuccessDumpSmaller) {
   EXPECT_EQ(segments_read, dump_size);
   EXPECT_THAT(dump, IsSubsetOf(src_));
 }
+
+#else
+// This top's reset manager has no alert info crash dump.
+class AlertInfoUnavailableTest : public RstmgrTest {};
+
+TEST_F(AlertInfoUnavailableTest, NullArgs) {
+  EXPECT_DIF_BADARG(
+      dif_rstmgr_alert_info_set_enabled(nullptr, kDifToggleEnabled));
+  EXPECT_DIF_BADARG(dif_rstmgr_alert_info_get_enabled(&rstmgr_, nullptr));
+  EXPECT_DIF_BADARG(dif_rstmgr_alert_info_get_size(&rstmgr_, nullptr));
+  size_t segments_read;
+  EXPECT_DIF_BADARG(
+      dif_rstmgr_alert_info_dump_read(&rstmgr_, nullptr, 0, &segments_read));
+}
+
+TEST_F(AlertInfoUnavailableTest, Unavailable) {
+  dif_toggle_t state;
+  size_t size;
+  dif_rstmgr_alert_info_dump_segment_t dump[1];
+  size_t segments_read;
+  EXPECT_EQ(dif_rstmgr_alert_info_set_enabled(&rstmgr_, kDifToggleEnabled),
+            kDifUnavailable);
+  EXPECT_EQ(dif_rstmgr_alert_info_get_enabled(&rstmgr_, &state),
+            kDifUnavailable);
+  EXPECT_EQ(dif_rstmgr_alert_info_get_size(&rstmgr_, &size), kDifUnavailable);
+  EXPECT_EQ(dif_rstmgr_alert_info_dump_read(&rstmgr_, dump, 1, &segments_read),
+            kDifUnavailable);
+}
+#endif
 
 class CpuInfoSetTest : public RstmgrTest {};
 
