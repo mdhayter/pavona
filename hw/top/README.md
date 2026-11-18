@@ -138,6 +138,16 @@ cc_library(
     target_compatible_with = pavona_require_ip("uart"),
 )
 ```
+- `pavona_if_instance(instance, obj, default)` is like `pavona_if_ip`, but for one module instance, when the IP type is not enough: for example the retention SRAM `sram_ctrl_ret_aon`, which is one of several `sram_ctrl` instances.
+The instances come from the top's `instances` attribute: topgen generates the list as `<TOP>_INSTANCES` in the top's `data/autogen/defs.bzl`, and the top passes it to `pavona_top()`.
+Every registered top needs the attribute, including tops registered outside this repository.
+Example:
+```python
+cc_library(
+    name = "my_library",
+    defines = pavona_if_instance("sram_ctrl_ret_aon", ["HAS_RETENTION_RAM"], []),
+)
+```
 - `pavona_select_top(values, default)` provides a way to conditionally do something depending on the top.
 For example if we want to create an alias on another library on Egret but a different one on Dragonfly and Scafi_Deprecated, we could do:
 ```python

@@ -1,4 +1,5 @@
 /* Copyright lowRISC contributors (OpenTitan project). */
+/* Copyright Mark Hayter. */
 /* Licensed under the Apache License, Version 2.0, see LICENSE for details. */
 /* SPDX-License-Identifier: Apache-2.0 */
 
@@ -22,7 +23,7 @@ INCLUDE OPENTITAN_TOP_MEMORY_LD
 /**
  * Region aliases.
  */
-#ifdef OPENTITAN_IS_DRAGONFLY
+#ifdef HAS_ROM_CTRL1
 REGION_ALIAS("test_rom", rom0)
 /**
  * Origin of the second ROM binary.
