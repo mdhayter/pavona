@@ -30,6 +30,14 @@ RSTMGR_RESET_INFO_CHECK(LowPowerExit, INFO_LOW_POWER_EXIT);
 static_assert(kDifRstmgrResetInfoHwReq == (RSTMGR_RESET_INFO_HW_REQ_MASK
                                            << RSTMGR_RESET_INFO_HW_REQ_OFFSET),
               "kDifRstmgrResetInfoHwReq must match the register definition!");
+// The devicetree's request bits (OPENTITAN_RSTMGR_HW_REQ_<SOURCE>_BIT) must
+// fill the register's HW_REQ field: from its lowest bit, one per request.
+static_assert(OPENTITAN_RSTMGR_HW_REQ_FIRST_BIT ==
+                  RSTMGR_RESET_INFO_HW_REQ_OFFSET,
+              "The first reset request must be HW_REQ's lowest bit!");
+static_assert(RSTMGR_RESET_INFO_HW_REQ_MASK ==
+                  (1u << OPENTITAN_RSTMGR_HW_REQ_COUNT) - 1,
+              "The reset requests must fill the HW_REQ field!");
 
 // The Reset Manager implementation will have to be updated if the number
 // of software resets grows, as it would span across multiple registers, so
