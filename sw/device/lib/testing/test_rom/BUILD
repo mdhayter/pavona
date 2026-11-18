@@ -176,7 +176,7 @@ cc_library(
     deps = [
         "//hw/top:flash_ctrl_c_regs",
         "//hw/top:spi_device_c_regs",
-        "//hw/top:top_lib",
+        "//hw/top:top_memory",
         "//sw/device/lib/base:abs_mmio",
         "//sw/device/lib/base:macros",
         "//sw/device/lib/base:multibits",
@@ -231,6 +231,7 @@ cc_library(
         "//hw/top:clkmgr_c_regs",
         "//hw/top:sram_ctrl_c_regs",
         "//hw/top:top_lib",
+        "//hw/top:top_memory",
         "//sw/device/lib/arch:device",
         "//sw/device/lib/base:abs_mmio",
         "//sw/device/lib/base:bitfield",
