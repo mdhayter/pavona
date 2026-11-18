@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -23,6 +24,8 @@ extern "C" {
 #endif
 // clang-format off
 
+// The pad tables below exist only for Egret and Dragonfly. On any other top
+// this library builds but provides none of them.
 #if defined(OPENTITAN_IS_EGRET)
 #define TOP_EGRET_PINMUX_PERIPHERAL_IN(_, value) \
     value(_, GpioGpio0, kTopEgretPinmuxPeripheralInGpioGpio0) \
