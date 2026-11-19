@@ -68,6 +68,29 @@ def pavona_if_ip(ip, obj, default):
         "//conditions:default": default,
     })
 
+def pavona_if_top_attr_true(attr_name, obj, default):
+    """
+    Return a select expression that evaluates to `obj` if the active top sets its attribute
+    `attr_name` to `True`, and `default` otherwise, including for tops without the attribute.
+    Unlike `pavona_if_top_attr()`, which tests only that the attribute exists, a top may set
+    the attribute to `False`.
+
+    Example:
+    ```python
+    cc_library(
+      name = "my_library",
+      local_defines = pavona_if_top_attr_true("ast_init_sized", ["AST_INIT_SIZED"], []),
+    )
+    ```
+    """
+    return select({
+        "@pavona_pavona//hw/top:is_{}".format(top.name): obj
+        for top in ALL_TOPS
+        if top.attrs.get(attr_name, False)
+    } | {
+        "//conditions:default": default,
+    })
+
 def pavona_require_ip(ip):
     """
     Return a value that can be used with `target_compatible_with` to
