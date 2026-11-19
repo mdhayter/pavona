@@ -177,6 +177,17 @@
         ''',
       match_regex: "false",
     },
+    // A lowRISC file without "(OpenTitan project)".
+    {
+      licence:
+        '''
+        Copyright lowRISC contributors.
+        Copyright Mark Hayter.
+        Licensed under the Apache License, Version 2.0, see LICENSE for details.
+        SPDX-License-Identifier: Apache-2.0
+        ''',
+      match_regex: "false",
+    },
     // A lowRISC file with zeroRISC changes.
     {
       licence:
