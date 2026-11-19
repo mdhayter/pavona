@@ -49,6 +49,7 @@ The following attributes have a well-defined meaning in the codebase.
 - `hjson`: label string of the complete Hjson description file of the top created by `topgen`.
 - `top_lib`: label string of the top's `cc_library` created by `topgen`. This library contains all the top-specific constants.
 - `top_ld`: label string of the top's `ld_library` created by `topgen`. This library contains all the top-specific linker constants.
+- `ast_init_sized`: if `True`, the test ROM copies as many words of the AST configuration as OTP's `CREATOR_SW_CFG_AST_INIT_SIZE` says. Otherwise (the default) it checks `CREATOR_SW_CFG_AST_INIT_EN` and, if that is true, copies the AST registers up to and including `REGAL`.
 - `test_envs`: the top's execution environments by role, as a dictionary from role (for example `sim_dv`, `sim_verilator`) to label string. Tests that ask for a role with `pavona_test_envs()` run in that environment on every top that names one. A top outside this repository gives the labels as `str(Label("//..."))`.
 - `test_pinout`: label string of the top's test pinout `cc_library`, which implements `sw/device/lib/testing/test_pinout.h`: the pads that the test utilities connect (UART, I2C, SPI host, GPIO) on each platform. `//hw/top:test_pinout` selects the active top's.
 
