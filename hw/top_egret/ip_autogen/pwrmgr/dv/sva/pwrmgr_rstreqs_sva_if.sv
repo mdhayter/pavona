@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -31,6 +32,7 @@ interface pwrmgr_rstreqs_sva_if
   // whole reset sequence up to FastPwrStateRomCheckDone, where reset_cause is cleared: the reset
   // and clock handshakes with rstmgr and clkmgr, OTP init and LC init. Most of that is fast-clock
   // work, so its duration does not shrink with the slow clock period.
+  // The bound is 3 ms of the slow clock (600 cycles at 200 kHz), computed by topgen.
   localparam int MinMainRstCycles = 0;
   localparam int MaxMainRstCycles = 600;
   `define MAIN_RST_CYCLES ##[MinMainRstCycles:MaxMainRstCycles]

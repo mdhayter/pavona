@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 from copy import deepcopy
@@ -200,7 +201,27 @@ def get_pwrmgr_params(top: ConfigT) -> ParamsT:
     src_clks = [obj.name for obj in clocks.srcs.values() if not obj.aon]
 
     pwrmgr = find_module(top["module"], "pwrmgr")
+
     ipgen_params = get_ipgen_params(pwrmgr)
+
+    # Bounds of the reset request assertions, from the clocks of the pwrmgr instance, unless the
+    # top sets them in the instance's ipgen_params:
+    # - fast_to_slow_freq_ratio, the ratio of pwrmgr's fast clock to its slow clock, rounded up,
+    #   for the escalation reset bound;
+    # - max_main_rst_cycles, 3 ms of the slow clock, rounded up, for the hardware reset bound.
+    def src_freq(port: str) -> int:
+        src = pwrmgr["clock_srcs"][port]
+        return clocks.all_srcs[src["clock"] if isinstance(src, dict) else src].freq
+    if "fast_to_slow_freq_ratio" in ipgen_params:
+        fast_to_slow_freq_ratio = ipgen_params["fast_to_slow_freq_ratio"]
+    else:
+        fast_to_slow_freq_ratio = -(-src_freq("clk_i") // src_freq("clk_slow_i"))
+    assert fast_to_slow_freq_ratio >= 1, "pwrmgr's fast_to_slow_freq_ratio must be at least 1"
+    if "max_main_rst_cycles" in ipgen_params:
+        max_main_rst_cycles = ipgen_params["max_main_rst_cycles"]
+    else:
+        max_main_rst_cycles = -(-3 * src_freq("clk_slow_i") // 1000)
+
     ipgen_params.update({
         "NumWkups": n_wkups,
         "Wkups": top["wakeups"],
@@ -209,7 +230,9 @@ def get_pwrmgr_params(top: ConfigT) -> ParamsT:
         "wait_for_external_reset": top['power']['wait_for_external_reset'],
         "NumRomInputs": n_rom_ctrl,
         "has_aon_clk": any(obj.aon for obj in clocks.srcs.values()),
-        "src_clks": src_clks
+        "src_clks": src_clks,
+        "fast_to_slow_freq_ratio": fast_to_slow_freq_ratio,
+        "max_main_rst_cycles": max_main_rst_cycles,
     })
     return ipgen_params
 
