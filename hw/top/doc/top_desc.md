@@ -49,6 +49,7 @@ The following attributes have a well-defined meaning in the codebase.
 - `hjson`: label string of the complete Hjson description file of the top created by `topgen`.
 - `top_lib`: label string of the top's `cc_library` created by `topgen`. This library contains all the top-specific constants.
 - `top_ld`: label string of the top's `ld_library` created by `topgen`. This library contains all the top-specific linker constants.
+- `top_cores`: optional label string of a FuseSoC core file of the top, in the directory FuseSoC should search for the top's cores (usually the top's directory). A top kept outside this repository sets it, so that the Verilator model finds its cores; a top in this repository doesn't need it.
 - `ast_init_sized`: if `True`, the test ROM copies as many words of the AST configuration as OTP's `CREATOR_SW_CFG_AST_INIT_SIZE` says. Otherwise (the default) it checks `CREATOR_SW_CFG_AST_INIT_EN` and, if that is true, copies the AST registers up to and including `REGAL`.
 - `test_envs`: the top's execution environments by role, as a dictionary from role (for example `sim_dv`, `sim_verilator`) to label string. Tests that ask for a role with `pavona_test_envs()` run in that environment on every top that names one. A top outside this repository gives the labels as `str(Label("//..."))`.
 - `test_pinout`: label string of the top's test pinout `cc_library`, which implements `sw/device/lib/testing/test_pinout.h`: the pads that the test utilities connect (UART, I2C, SPI host, GPIO) on each platform. `//hw/top:test_pinout` selects the active top's.
@@ -110,6 +111,7 @@ For more details, look at the documentation in `//hw/top:defs.bzl`
   If `required` is set to `False`, then a default entry will be a added that returns the value `default`.
 - Sometimes, one only wants to test the existence of an attribute, in which case `pavona_if_top_attr(attr_name, obj, default)` is sufficient.
   It creates a select expression that evaluates to `obj` for top with the `attr_name` attribute, and to `default` for the others.
+- For an attribute that is a label string and goes into a list attribute such as `srcs`, `pavona_select_top_label_list(attr_name, required = True)` gives a one-label list for the top, or an empty list for a top without the attribute if `required` is `False`.
 - It is sometimes necessary to mark target as compatible only with top providing a certain attribute. This can be done using `pavona_require_top_attr(attr_name)`.
 - Finally, a very common case is when an attribute is simply a label string and we want to create an alias to this target.
   This can be done using `pavona_alias_top_attr(name, attr_name, required = True, default = None, fn = None)` which works similarly to `pavona_select_top_attr` but creates an `alias` target instead.
