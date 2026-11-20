@@ -26,7 +26,7 @@ MATCHA = pavona_top(
             # Name of the IP
             name = "uart",
             # List of arbitrary attributes
-            hjson = "//hw/ip/uart/data:uart.hjson",
+            hjson = "@pavona_pavona//hw/ip/uart/data:uart.hjson",
             # ... more attributes
         ),
         # many more IPs...
@@ -78,9 +78,10 @@ Example for the `uart` IP:
 ```py
 UART = pavona_ip(
     name = "uart",
-    hjson = "//hw/ip/uart/data:uart.hjson",
+    hjson = "@pavona_pavona//hw/ip/uart/data:uart.hjson",
 )
 ```
+The labels of an IP in this repository name the repository (`@pavona_pavona//`): a top uses them in its own BUILD files, where `//` would be the top's repository if the top is kept elsewhere.
 More complex example for the `clkmgr` IP.
 ```py
 CLKMGR = pavona_ip(
