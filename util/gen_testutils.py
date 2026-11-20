@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 """autogen_testutils.py is a script for auto-generating a portion of the
@@ -92,9 +93,10 @@ def main():
         if ipname in ip_hjson:
             hjson_file = ip_hjson[ipname]
         else:
-            hjson_file = topgen_lib.get_ip_hjson_path(ipname, topcfg, REPO_TOP)
+            hjson_file = topgen_lib.get_ip_hjson_path(ipname, topcfg, REPO_TOP,
+                                                      topgen_lib.top_dir_of(args.topcfg))
             logging.warning("IP hjson path for {} was not provided, ".format(ipname) +
-                            "guessed location: {}".format(hjson_file.relative_to(REPO_TOP)))
+                            "guessed location: {}".format(hjson_file))
 
         # NOTE: ip.name_long_* not needed for auto-generated files which
         # are the only files (re-)generated in batch mode.

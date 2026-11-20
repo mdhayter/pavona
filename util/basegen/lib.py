@@ -1,5 +1,6 @@
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -10,6 +11,34 @@ import re
 
 
 REPO_TOP = Path(__file__).parents[2].resolve()
+
+
+def display_path(path: Path, topdir: Path) -> Path:
+    """Return the path of a file of a top as generated files name it (in
+    headers, tlgen's FuseSoC core names and the dvsim configurations).
+
+    topdir is the top's directory, <root>/hw/top_<name>, where root is this
+    repository for its own tops, or the root of the repository that holds a
+    top kept elsewhere. The path is returned relative to that root, so a top
+    kept elsewhere gets the same paths as one in this repository. Raises
+    ValueError for a path outside topdir.
+    """
+    for (p, t) in [(Path(path).absolute(), Path(topdir).absolute()),
+                   (Path(path).resolve(), Path(topdir).resolve())]:
+        if p.is_relative_to(t):
+            return p.relative_to(t.parents[1])
+    raise ValueError(f"{path} is not in the top's directory {topdir}")
+
+
+def top_dir_containing(path: Path) -> Path:
+    """Return the top's directory (hw/top_<name>) that holds path, the nearest
+    one if they are nested. Raises ValueError if no directory holds it.
+    """
+    path = Path(path).absolute()
+    for p in [path, *path.parents]:
+        if p.parent.name == "hw" and p.name.startswith("top_"):
+            return p
+    raise ValueError(f"{path} is not in a top's directory (hw/top_<name>)")
 
 
 class Name:

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 r"""RACL Generator.
@@ -75,7 +76,8 @@ def main():
             ip_name = module['type']
             if ip_name not in ips_with_racl:
                 try:
-                    ip_path = topgen_lib.get_ip_hjson_path(ip_name, top, REPO_TOP)
+                    ip_path = topgen_lib.get_ip_hjson_path(ip_name, top, REPO_TOP,
+                                                           topgen_lib.top_dir_of(args.doc))
                     ips_with_racl[ip_name] = IpBlock.from_path(path=ip_path, param_defaults=[])
                 except ValueError as err:
                     raise SystemExit(f'Failed to parse IP block "{ip_name}". Error: {err}')

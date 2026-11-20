@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 """Generate top RAL model for DV from a complete top configuration. From templates, generate
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from basegen.typing import ConfigT
 from topgen.typing import IpBlocksT
-from topgen.lib import load_cfg, get_ip_hjson_path
+from topgen.lib import load_cfg, get_ip_hjson_path, top_dir_of
 from reggen import reg_block, params, window, access
 from topgen.top import Top
 from topgen.gen_dv import gen_dv
@@ -229,7 +230,8 @@ def main() -> None:
         block_type = module["type"]
 
         ip_block = IpBlock.from_path(
-            get_ip_hjson_path(block_type, completecfg, REPO_TOP), [])
+            get_ip_hjson_path(block_type, completecfg, REPO_TOP,
+                              top_dir_of(args.completecfg)), [])
         if block_type in alias_cfgs:
             ip_block = ip_block.alias_from_raw(
                 False, alias_cfgs[block_type], f"alias file for {block_type}")
