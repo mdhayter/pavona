@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("//rules/pavona:defs.bzl", "PAVONA_CPU", "PAVONA_PLATFORM")
-load("//hw/top:defs.bzl", "ALL_IP_NAMES", "pavona_if_instance", "pavona_if_ip", "pavona_select_top")
+load("//hw/top:defs.bzl", "ALL_IP_NAMES", "pavona_if_instance", "pavona_if_ip", "pavona_if_top_attr_true", "pavona_select_top")
 load("//rules/pavona:util.bzl", "flatten")
 load("//rules:doxygen.bzl", "doxygen_gather_cc")
 
@@ -199,7 +199,12 @@ cc_library(
     name = "nv_counter_testutils",
     srcs = ["nv_counter_testutils.c"],
     hdrs = ["nv_counter_testutils.h"],
-    target_compatible_with = [PAVONA_CPU],
+    # The counters live in the OTTF's non-volatile storage, which a top can turn off.
+    target_compatible_with = [PAVONA_CPU] + pavona_if_top_attr_true(
+        "ottf_no_nv_storage",
+        ["@platforms//:incompatible"],
+        [],
+    ),
     deps = [
         ":flash_ctrl_testutils",
         "//hw/top:flash_ctrl_c_regs",
