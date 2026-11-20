@@ -37,18 +37,21 @@ load("//rules/pavona:hw.bzl", "pavona_ip")
 AES = pavona_ip(
     name = "aes",
     # This must be a **full** label (i.e. you must including the package name)
-    # pointing to the IP's Hjson. There usually are two options:
+    # pointing to the IP's Hjson. For an IP in this repository, name the repository
+    # (`@pavona_pavona//`), because a top uses the label in its own BUILD files, where
+    # `//` would be the top's repository if the top is kept elsewhere.
+    # There usually are two options:
     #
     # Option 1:
     # Create a BUILD file in the data/ subdirectory of the IP (here hw/ip/aes/data/BUILD)
     # so that it becomes a package. This option can be useful if your IP has more content
     # in the data/ directory that you want to make available to Bazel.
-    hjson = "//hw/ip/aes/data:aes.hjson",
+    hjson = "@pavona_pavona//hw/ip/aes/data:aes.hjson",
     #
     # Option 2:
     # Do NOT create a BUILD file in the data/ subdirectory of the IP and use a label
     # relative to the IP's root package:
-    hjson = "//hw/ip/aes:data/aes.hjson",
+    hjson = "@pavona_pavona//hw/ip/aes:data/aes.hjson",
 )
 ```
 For concrete examples, you can look at the [AES module](../../ip/aes/defs.bzl) or the [AST module](../../top_egret/ip/ast/defs.bzl).

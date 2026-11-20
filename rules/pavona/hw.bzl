@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -8,12 +9,16 @@ def pavona_ip(name, **kwargs):
     """
     Return a structure describing an IP. This can be given to pavona_top.
 
+    Labels name their repository, as `@pavona_pavona//` for this one: a top uses
+    them in its own BUILD files, where `//` would be the top's repository if the
+    top is kept elsewhere.
+
     Example:
     ```
     pavona_ip(
         name = "pwrmgr",
-        'hjson' = "//hw/top_egret/ip_autogen/pwrmgr:data/pwrmgr.hjson",
-        'ipconfig' = "//hw/top_egret/ip_autogen/pwrmgr:data/top_egret_pwrmgr.ipconfig.hjson",
+        'hjson' = "@pavona_pavona//hw/top_egret/ip_autogen/pwrmgr:data/pwrmgr.hjson",
+        'ipconfig' = "@pavona_pavona//hw/top_egret/ip_autogen/pwrmgr:data/top_egret_pwrmgr.ipconfig.hjson",
     )
     ```
 
