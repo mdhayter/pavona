@@ -257,10 +257,10 @@ def fpga_params(
     if bitstream and (rom or otp):
         fail("Cannot use rom or otp with bitstream.")
     if not bitstream:
-        bitstream = "@//hw/bitstream/universal:splice"
+        bitstream = "@pavona_pavona//hw/bitstream/universal:splice"
 
     # Clear bitstream after the test if it changes the OTP.
-    post_test_harness = "//sw/host/opentitantool" if changes_otp else None
+    post_test_harness = "@pavona_pavona//sw/host/opentitantool" if changes_otp else None
     post_test_cmd = "--rcfile= --logging=info --interface={interface} fpga clear-bitstream" if changes_otp else ""
     return struct(
         # We do not yet know what FPGA platform the test will target (as this is

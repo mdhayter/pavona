@@ -148,32 +148,32 @@ filegroup(
 
 alias(
     name = "chip_egret_cw310_hyperdebug_bitstream",
-    actual = "@//hw/bitstream/vivado:fpga_cw310_test_rom_hyp",
+    actual = "@pavona_pavona//hw/bitstream/vivado:fpga_cw310_test_rom_hyp",
 )
 
 alias(
     name = "chip_egret_cw310_hyperdebug_mmi",
-    actual = "@//hw/bitstream/vivado:cw310_hyperdebug_mmi",
+    actual = "@pavona_pavona//hw/bitstream/vivado:cw310_hyperdebug_mmi",
 )
 
 alias(
     name = "chip_egret_cw340_bitstream",
-    actual = "@//hw/bitstream/vivado:fpga_cw340_test_rom",
+    actual = "@pavona_pavona//hw/bitstream/vivado:fpga_cw340_test_rom",
 )
 
 alias(
     name = "chip_egret_cw340_mmi",
-    actual = "@//hw/bitstream/vivado:cw340_mmi",
+    actual = "@pavona_pavona//hw/bitstream/vivado:cw340_mmi",
 )
 
 alias(
     name = "chip_egret_cw340_pqc_bitstream",
-    actual = "@//hw/bitstream/vivado:fpga_cw340_pqc_test_rom",
+    actual = "@pavona_pavona//hw/bitstream/vivado:fpga_cw340_pqc_test_rom",
 )
 
 alias(
     name = "chip_egret_cw340_pqc_mmi",
-    actual = "@//hw/bitstream/vivado:cw340_pqc_mmi",
+    actual = "@pavona_pavona//hw/bitstream/vivado:cw340_pqc_mmi",
 )
 ''')
 
