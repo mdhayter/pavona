@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 {
@@ -87,6 +88,26 @@
       desc: "the source clock names for this top, as in 'main', 'io', 'usb'"
       type: "object"
       default: ["main", "io", "usb"]
+    }
+    {
+      name: "fast_to_slow_freq_ratio"
+      desc: '''
+            The ratio of the pwrmgr fast clock (clk_i) to its slow clock (clk_slow_i), rounded
+            up, which sizes the escalation reset bound of the reset request assertions (DV).
+            topgen computes it from the top's clocks; the default is for running ipgen on its own.
+            '''
+      type: "int"
+      default: 120
+    }
+    {
+      name: "max_main_rst_cycles"
+      desc: '''
+            The bound, in slow clock (clk_slow_i) cycles, of the hardware reset checks of the
+            reset request assertions (DV): 3 ms of the slow clock. topgen computes it from the
+            top's clocks; the default is for running ipgen on its own.
+            '''
+      type: "int"
+      default: 600
     }
   ]
 }
