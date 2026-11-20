@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -7,6 +8,7 @@ load(
     "Cw305BinaryInfo",
     "Cw310BinaryInfo",
     "Cw340BinaryInfo",
+    "Genesys2BinaryInfo",
 )
 load(
     "@pavona_pavona//rules/pavona:util.bzl",
@@ -107,17 +109,18 @@ def _transform(ctx, exec_env, name, elf, binary, signed_bin, disassembly, mapfil
     }
 
 def _test_dispatch(ctx, exec_env, firmware):
-    """Dispatch a test for the fpga_cw3{05,10,40} environment.
+    """Dispatch a test for the fpga_cw3{05,10,40} and fpga_genesys2 environments.
 
     Args:
       ctx: The rule context.
       exec_env: The ExecEnvInfo for this environment.
-      firmware: A label with a Cw3{05,10,40}BinaryInfo provider attached.
+      firmware: A label with a Cw3{05,10,40}BinaryInfo or Genesys2BinaryInfo
+        provider attached.
     Returns:
       (File, List[File]) The test script and needed runfiles.
     """
     if ctx.attr.kind == "rom":
-        fail("CW310 is not capable of executing ROM tests")
+        fail("FPGA execution environments cannot execute ROM tests")
 
     test_harness, data_labels, data_files, param, action_param = common_test_setup(ctx, exec_env, firmware)
 
@@ -218,6 +221,21 @@ fpga_cw340 = rule(
     toolchains = [LOCALTOOLS_TOOLCHAIN],
 )
 
+def _fpga_genesys2(ctx):
+    fields = exec_env_as_dict(ctx)
+    return ExecEnvInfo(
+        provider = Genesys2BinaryInfo,
+        test_dispatch = _test_dispatch,
+        transform = _transform,
+        **fields
+    )
+
+fpga_genesys2 = rule(
+    implementation = _fpga_genesys2,
+    attrs = exec_env_common_attrs(),
+    toolchains = [LOCALTOOLS_TOOLCHAIN],
+)
+
 def fpga_params(
         tags = [],
         timeout = "short",
@@ -234,7 +252,7 @@ def fpga_params(
         data = [],
         defines = [],
         **kwargs):
-    """A macro to create CW3{05,10,40} parameters for tests.
+    """A macro to create FPGA (CW3{05,10,40}, Genesys 2) parameters for tests.
 
     Args:
       tags: The test tags to apply to the test rule.
