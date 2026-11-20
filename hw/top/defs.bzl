@@ -176,6 +176,30 @@ def pavona_select_ips(cases, default):
         branches["@pavona_pavona//hw/top:is_{}".format(top.name)] = value
     return select(branches)
 
+def _canonical_env(env):
+    """
+    Return an execution environment as a canonical label string, or as `//pkg:name` for one in
+    this repository when it is the main one (the form tests in this repository write).
+    """
+    env = str(Label(env))
+    if env.startswith("@@//") and Label("//hw/top:defs.bzl").repo_name == "":
+        env = env.removeprefix("@@")
+    return env
+
+def pavona_test_rom_envs():
+    """
+    Return the execution environments that every registered top builds the test ROM
+    (//sw/device/lib/testing/test_rom) for, from the tops' `test_rom_envs` attribute:
+    a list of environments, usually a top's base environments, for example
+    `test_rom_envs = [str(Label("//hw/top_x:sim_verilator_base"))]`. This lets a top
+    registered outside this repository get the test ROM. As for `pavona_test_envs()`,
+    the environments are returned as canonical label strings.
+    """
+    envs = []
+    for top in ALL_TOPS:
+        envs.extend([_canonical_env(env) for env in top.attrs.get("test_rom_envs", [])])
+    return envs
+
 def pavona_test_envs(roles, value = None):
     """
     Return an `exec_env` dictionary for `pavona_test` with, for every registered
@@ -216,10 +240,7 @@ def pavona_test_envs(roles, value = None):
         top_envs = top.attrs.get("test_envs", {})
         for role in roles:
             if role in top_envs:
-                env = str(Label(top_envs[role]))
-                if env.startswith("@@//") and Label("//hw/top:defs.bzl").repo_name == "":
-                    env = env.removeprefix("@@")
-                envs[env] = value
+                envs[_canonical_env(top_envs[role])] = value
     return envs
 
 def pavona_select_top(values, default):
