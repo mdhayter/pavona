@@ -1,5 +1,6 @@
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -81,7 +82,8 @@ top_complete_seed_hjson = $(PRJ_DIR)/hw/$*/$(dir_hjson)/autogen/$*.secrets.$(SEE
 top: $(tops_gen) $(tops_reg)
 $(tops_gen): %_gen:
 	${PRJ_DIR}/util/topgen.py -t $(top_hjson) -s $(top_seed_hjson) -o ${PRJ_DIR}/hw/$*/ ${toolflags}
-	(for ipgen in $$(${PRJ_DIR}/util/top_cm_and_blocks.py -t $(top_complete_hjson) --filter ipgen get_blocks); do \
+	(ipgens=$$(${PRJ_DIR}/util/top_cm_and_blocks.py -t $(top_complete_hjson) --filter ipgen get_blocks) && \
+	 for ipgen in $$ipgens; do \
 	   ${PRJ_DIR}/util/gen_top_ipconfigs.py --seedcfg $(top_complete_seed_hjson) --ips $$ipgen --outdir ${PRJ_DIR}/hw/$*/ip_autogen/"$$ipgen"/data -t $(top_complete_hjson); \
 	   ${PRJ_DIR}/util/ipgen.py generate -C ${PRJ_DIR}/hw/ip_templates/"$$ipgen" --force --outdir ${PRJ_DIR}/hw/$*/ip_autogen/"$$ipgen" --config-file ${PRJ_DIR}/hw/$*/ip_autogen/"$$ipgen"/data/$*_"$$ipgen".ipconfig.hjson; \
 	 done)
@@ -108,7 +110,8 @@ $(ips_reg): %_reg:
 	${PRJ_DIR}/util/regtool.py ${toolflags} -r $(blk-hjson)
 	${PRJ_DIR}/util/regtool.py --sec-cm-testplan $(blk-hjson)
 $(tops_reg): %_reg:
-	(for toponly_ip in $$(${PRJ_DIR}/util/top_cm_and_blocks.py -t $(top_complete_hjson) --filter top-only get_blocks); do \
+	(toponly_ips=$$(${PRJ_DIR}/util/top_cm_and_blocks.py -t $(top_complete_hjson) --filter top-only get_blocks) && \
+	 for toponly_ip in $$toponly_ips; do \
 	   ${PRJ_DIR}/util/regtool.py -r ${PRJ_DIR}/hw/$*/ip/"$$toponly_ip"/data/"$$toponly_ip".hjson; \
 	   ${PRJ_DIR}/util/regtool.py --sec-cm-testplan ${PRJ_DIR}/hw/$*/ip/"$$toponly_ip"/data/"$$toponly_ip".hjson; \
 	 done)
