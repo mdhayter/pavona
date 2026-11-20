@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -31,10 +32,9 @@ interface pwrmgr_rstreqs_sva_if
   // whole reset sequence up to FastPwrStateRomCheckDone, where reset_cause is cleared: the reset
   // and clock handshakes with rstmgr and clkmgr, OTP init and LC init. Most of that is fast-clock
   // work, so its duration does not shrink with the slow clock period.
+  // The bound is 3 ms of the slow clock (600 cycles at 200 kHz), computed by topgen.
   localparam int MinMainRstCycles = 0;
-  // 600 cycles of the 62.5 MHz slow clock would be 9.6 us, which the sequence exceeds. Use the
-  // same 2 ms budget as Egret's 600 cycles at 200 kHz.
-  localparam int MaxMainRstCycles = 187_500;
+  localparam int MaxMainRstCycles = 187500;
   `define MAIN_RST_CYCLES ##[MinMainRstCycles:MaxMainRstCycles]
 
   // Software reset requests only have to reach FastPwrStateResetPrep and are checked on clk_i,
@@ -46,7 +46,6 @@ interface pwrmgr_rstreqs_sva_if
   // The timing of the escalation reset is determined by the slow clock, but will not propagate if
   // the non-slow clock is off. We use the regular clock and multiply the clock cycles times the
   // clock ratio.
-  // Dragonfly has a 16x clock ratio between the slow and fast clocks. (1GHz / 62.5MHz = 16)
   localparam int FastToSlowFreqRatio = 16;
 
   localparam int MinEscRstCycles = 0;
