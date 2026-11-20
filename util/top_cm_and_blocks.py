@@ -41,24 +41,26 @@ def check_countermeasures(completecfg: ConfigT, name_to_block: IpBlocksT,
 
 def get_blocks(completecfg: ConfigT, name_to_block: IpBlocksT,
                name_to_hjson: Dict[str, Path], args: argparse.Namespace) -> bool:
-    print("\n".join(name_to_block.keys()))
+    """Print the names of the top's IP blocks. name_to_block is empty: listing the blocks reads
+    none of their descriptions."""
+    print("\n".join(name_to_hjson.keys()))
     return True
 
 
 def main():
     parser = argparse.ArgumentParser()
-    subparsers = parser.add_subparsers()
+    subparsers = parser.add_subparsers(required=True, dest="command")
     cm = subparsers.add_parser("check_cm",
                                help="Check countermeasures of all modules in"
                                " the top config. All countermeasures declared"
                                " in the module's hjson file should be"
                                " implemented in the RTL, and the RTL should"
                                " only contain countermeasures declared there.")
-    cm.set_defaults(func=check_countermeasures)
+    cm.set_defaults(func=check_countermeasures, needs_blocks=True)
 
     gb = subparsers.add_parser("get_blocks",
                                help="Print the list of IP blocks.")
-    gb.set_defaults(func=get_blocks)
+    gb.set_defaults(func=get_blocks, needs_blocks=False)
 
     parser.add_argument("--completecfg", "-t",
                         type=Path,
@@ -99,7 +101,10 @@ def main():
 
         ip_hjson = get_ip_hjson_path(block_type, completecfg, REPO_TOP,
                                      top_dir_of(args.completecfg))
-        name_to_block[block_type] = IpBlock.from_path(str(ip_hjson), [])
+        # Listing the blocks needs only their names. Their descriptions may not exist yet: callers
+        # use the list of ipgen blocks to generate their descriptions.
+        if args.needs_blocks:
+            name_to_block[block_type] = IpBlock.from_path(str(ip_hjson), [])
         name_to_hjson[block_type] = ip_hjson
 
     success = args.func(completecfg, name_to_block, name_to_hjson, args)
