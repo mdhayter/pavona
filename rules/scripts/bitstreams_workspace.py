@@ -37,20 +37,20 @@ MANIFESTS_DIR = os.path.dirname(__file__) if __file__ else os.path.dirname(sys.a
 # Required designs
 KNOWN_DESIGNS = {
     "chip_egret_cw310": {
-        "bitstream": "@//hw/bitstream/vivado:fpga_cw310_test_rom",
-        "mmi": "@//hw/bitstream/vivado:cw310_mmi",
+        "bitstream": "@pavona_pavona//hw/bitstream/vivado:fpga_cw310_test_rom",
+        "mmi": "@pavona_pavona//hw/bitstream/vivado:cw310_mmi",
     },
     "chip_egret_cw310_hyperdebug": {
-        "bitstream": "@//hw/bitstream/vivado:fpga_cw310_test_rom_hyp",
-        "mmi": "@//hw/bitstream/vivado:cw310_hyperdebug_mmi",
+        "bitstream": "@pavona_pavona//hw/bitstream/vivado:fpga_cw310_test_rom_hyp",
+        "mmi": "@pavona_pavona//hw/bitstream/vivado:cw310_hyperdebug_mmi",
     },
     "chip_egret_cw340": {
-        "bitstream": "@//hw/bitstream/vivado:fpga_cw340_test_rom",
-        "mmi": "@//hw/bitstream/vivado:cw340_mmi",
+        "bitstream": "@pavona_pavona//hw/bitstream/vivado:fpga_cw340_test_rom",
+        "mmi": "@pavona_pavona//hw/bitstream/vivado:cw340_mmi",
     },
     "chip_egret_cw340_pqc": {
-        "bitstream": "@//hw/bitstream/vivado:fpga_cw340_pqc_test_rom",
-        "mmi": "@//hw/bitstream/vivado:cw340_pqc_mmi",
+        "bitstream": "@pavona_pavona//hw/bitstream/vivado:fpga_cw340_pqc_test_rom",
+        "mmi": "@pavona_pavona//hw/bitstream/vivado:cw340_pqc_mmi",
     },
 }
 
