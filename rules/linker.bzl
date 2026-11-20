@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -79,6 +80,17 @@ def _ld_library_impl(ctx):
         for include in ctx.files.includes
     ]
 
+    # Linker scripts INCLUDE each other by their path in the repository. That
+    # path resolves from the execution root only for the main repository's
+    # source files, which are therefore found first. For any other repository
+    # the includes come from, also search its root.
+    repo_roots = {}
+    for include in ctx.files.includes:
+        if include.owner.workspace_root:
+            root = "/".join([p for p in [include.root.path, include.owner.workspace_root] if p])
+            repo_roots[root] = None
+    user_link_flags += ["-Wl,-L,{}".format(root) for root in repo_roots]
+
     if ctx.file.script:
         output_script = _preprocess_linker_file(ctx)
         files.append(output_script)
@@ -143,7 +155,10 @@ ld_library = rule(
             doc = """
                 Link script libraries. Those files will automatically be added
                 to the linker search paths and will also be available in the
-                preprocessing context of the main link script.
+                preprocessing context of the main link script. For a file in a
+                repository other than the main one, that repository's root is
+                also added to the search paths, so that scripts can INCLUDE it
+                by its path in the repository.
                 """,
         ),
         "deps": attr.label_list(
