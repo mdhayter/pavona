@@ -117,6 +117,7 @@ Tools that use the complete top config include:
 - `util/gen_top_docs.py`: generates top level's pinmux and target documentation
 - `util/gen_top_sw.py`: generates the software (C, Rust, Bazel) files for a top level
 - `util/gen_top_sv.py`: generates the SystemVerilog files associated with a top level design
+- `util/gen_top_host.py`: generates the top's host description (`top_<name>.host.json`), the facts about the top that the host tools read at run time
 
 ## Usage
 
@@ -132,6 +133,11 @@ Another means of generating the complete config with topgen is by invoking it th
 Each top can make use of its `gen_completecfg` target in order to regenerate it:
 ```sh
 ./bazelisk.sh run //hw/top_dragonfly/data:gen_completecfg
+```
+
+In the same way, each top's `gen_host_desc` target regenerates its host description from the complete config:
+```sh
+./bazelisk.sh run //hw/top_dragonfly/data:gen_host_desc
 ```
 
 It is possible to restrict what the tool should generate.
