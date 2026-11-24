@@ -200,7 +200,7 @@ def pavona_test_rom_envs():
         envs.extend([_canonical_env(env) for env in top.attrs.get("test_rom_envs", [])])
     return envs
 
-def pavona_test_envs(roles, value = None):
+def pavona_test_envs(roles, value = None, required_ips = []):
     """
     Return an `exec_env` dictionary for `pavona_test` with, for every registered
     top, its execution environment for each of the requested roles. A top names
@@ -209,6 +209,11 @@ def pavona_test_envs(roles, value = None):
     without the attribute, or without a role, gets nothing for it. A test that
     asks for roles instead of naming environments then also runs on tops added
     later, including tops registered outside this repository.
+
+    The roles are:
+    - `sim_dv`: the DV simulation;
+    - `sim_verilator`: the Verilator simulation;
+    - `fpga_test_rom`: the top's main FPGA board, booting from the test ROM.
 
     `value` is the value for every environment in the dictionary, whatever its
     role (the name of an override parameter, or `None`). Combine with explicitly
@@ -225,6 +230,11 @@ def pavona_test_envs(roles, value = None):
     contain `fpga`, `verilator`, `dv`, `silicon` or `qemu`, unless `value` names
     the parameters (see `exec_env_to_top_map()` and `pavona_test`).
 
+    `required_ips` lists the IP types the test needs (not instances): tops
+    without one of them get nothing. A name that is no IP of any top fails.
+    No in-tree top maps the `fpga_test_rom` role yet, so it and this filter are
+    exercised only by tops kept elsewhere for now.
+
     Example:
     ```python
     pavona_test(
@@ -235,8 +245,12 @@ def pavona_test_envs(roles, value = None):
     )
     ```
     """
+    check_ip_names(required_ips, "pavona_test_envs")
     envs = {}
     for top in ALL_TOPS:
+        ips = [ip.name for ip in top.ips]
+        if not all([ip in ips for ip in required_ips]):
+            continue
         top_envs = top.attrs.get("test_envs", {})
         for role in roles:
             if role in top_envs:
