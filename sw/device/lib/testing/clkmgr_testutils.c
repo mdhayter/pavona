@@ -135,21 +135,15 @@ dif_result_t initialize_expected_counts(const dif_clkmgr_t *clkmgr) {
     // various clocks to the AON clock. For example, 48 Mhz / 200 kHz = 240.
     // Notice the ratios are small enough to fit a uint32_t, even if the Hz
     // number is in uint64_t.
-    uint32_t clk_count = cast_safely(
-        udiv64_slow(clk_freq_hz, aon_clk_freq_hz, /*rem_out=*/NULL));
-    // If the clock count is below 100, run for multiple reference clocks
-    // until the clock count is over 100. Notice this matches how the
-    // clock measurement RTL is configured.
-    if (clk_count < 100) {
-      uint32_t original_clk_count = clk_count;
-      for (int i = 1;; i++) {
-        clk_count <<= 1;
-        if (clk_count > 100) {
-          LOG_INFO("The original clock count was %d, and became %d, shift %d",
-                   original_clk_count, clk_count, i);
-          break;
-        }
-      }
+    // The clock manager measures over ref_cycles AON cycles that were set in
+    // the RTL from the design frequencies; the expected clk_count comes from
+    // the actual platform frequencies.
+    uint32_t ref_cycles =
+        dt_clkmgr_measurable_clock(clkmgr_dt, clk_idx).ref_cnt;
+    uint32_t clk_count = cast_safely(udiv64_slow(
+        clk_freq_hz * ref_cycles, aon_clk_freq_hz, /*rem_out=*/NULL));
+    if (ref_cycles > 1) {
+      LOG_INFO("Measuring over %d AON cycles: count %d", ref_cycles, clk_count);
     }
     uint32_t variability =
         get_count_variability(clk_count, kVariabilityPercentage);
@@ -158,9 +152,11 @@ dif_result_t initialize_expected_counts(const dif_clkmgr_t *clkmgr) {
              variability);
 
     // Each clock count is guaranteed by the AST +- 3%. This includes the AON
-    // clock, so we use an effective variability of +- 5%.
+    // clock, so we use an effective variability of +- 5%. A clock no faster
+    // than the AON clock can count 0 (Egret's io_div4 in Verilator), so the
+    // count and the thresholds below are clamped at 0.
     kNoJitterCountInfos[clk_idx] = (expected_count_info_t){
-        .count = clk_count - 1, .variability = variability};
+        .count = clk_count > 0 ? clk_count - 1 : 0, .variability = variability};
 
     // When jitter is enabled only the main clk is affected: the low threshold
     // should be up to 20% lower, so the expected count is set to 0.9 max, and
@@ -238,9 +234,11 @@ status_t clkmgr_testutils_enable_clock_counts_with_expected_thresholds(
     } else {
       count_info = &kNoJitterCountInfos[clk];
     }
+    uint32_t lo_threshold = count_info->count > count_info->variability
+                                ? count_info->count - count_info->variability
+                                : 0;
     TRY(clkmgr_testutils_enable_clock_count(
-        clkmgr, (dif_clkmgr_measure_clock_t)clk,
-        count_info->count - count_info->variability,
+        clkmgr, (dif_clkmgr_measure_clock_t)clk, lo_threshold,
         count_info->count + count_info->variability));
   }
   return OK_STATUS();
