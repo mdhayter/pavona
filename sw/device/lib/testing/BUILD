@@ -353,6 +353,10 @@ cc_library(
         "spi_host1",
         ["HAS_SPI_HOST1"],
         [],
+    ) + pavona_if_ip(
+        "usbdev",
+        ["HAS_USBDEV"],
+        [],
     ),
     target_compatible_with = [PAVONA_CPU],
     deps = [
