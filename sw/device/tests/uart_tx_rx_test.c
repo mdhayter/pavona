@@ -1,14 +1,19 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
+#ifdef HAS_LC_CTRL
 #include "hw/top/dt/lc_ctrl.h"
+#endif
 #include "hw/top/dt/uart.h"
 #include "sw/device/lib/arch/device.h"
 #include "sw/device/lib/base/mmio.h"
 #include "sw/device/lib/dif/dif_base.h"
 #include "sw/device/lib/dif/dif_clkmgr.h"
+#ifdef HAS_LC_CTRL
 #include "sw/device/lib/dif/dif_lc_ctrl.h"
+#endif
 #include "sw/device/lib/dif/dif_pinmux.h"
 #include "sw/device/lib/dif/dif_rv_plic.h"
 #include "sw/device/lib/dif/dif_uart.h"
@@ -30,8 +35,6 @@ static dif_clkmgr_t clkmgr;
 static dif_pinmux_t pinmux;
 static dif_rv_plic_t plic;
 static dif_uart_t uart;
-
-static_assert(kDtUartCount >= 2, "This test needs at least 2 UART instance");
 
 /**
  * UART TX RX test
@@ -466,6 +469,9 @@ static void execute_test(const dif_uart_t *uart) {
 }
 
 void config_external_clock(const dif_clkmgr_t *clkmgr) {
+#ifdef HAS_LC_CTRL
+  // The external clock is only allowed in some life cycle states. Tops
+  // without a life cycle controller skip the check.
   dif_lc_ctrl_t lc;
   CHECK_DIF_OK(dif_lc_ctrl_init_from_dt(kDtLcCtrl, &lc));
 
@@ -474,6 +480,7 @@ void config_external_clock(const dif_clkmgr_t *clkmgr) {
   CHECK_DIF_OK(dif_lc_ctrl_get_state(&lc, &curr_state));
   CHECK(curr_state == kDifLcCtrlStateRma || curr_state == kDifLcCtrlStateDev,
         "LC State isn't in {kDifLcCtrlStateRma, kDifLcCtrlStateDev}!");
+#endif
 
   CHECK_STATUS_OK(
       clkmgr_testutils_enable_external_clock_blocking(clkmgr, kUseLowSpeedSel));
@@ -513,10 +520,11 @@ bool test_main(void) {
 
   // If we're testing UART0 we need to move the console to UART1.
   if (kUartIdx == 0 && kDeviceType != kDeviceSimDV) {
+    CHECK(kDtUartCount >= 2, "This test needs a second UART for the console");
     CHECK_STATUS_OK(
         uart_testutils_select_pinmux(&pinmux, 1, kUartPinmuxChannelConsole));
     ottf_console_configure_uart(ottf_console_get(),
-                                dt_uart_primary_reg_block(kDtUart1));
+                                dt_uart_primary_reg_block((dt_uart_t)1));
   }
 
   LOG_INFO("Test UART%d", kUartIdx);
