@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -23,8 +24,6 @@
 static dif_pinmux_t pinmux;
 static dif_rv_plic_t rv_plic;
 static dif_uart_t uart;
-
-static_assert(kDtUartCount >= 2, "This test needs at least 2 UART instance");
 
 // Parameters of the test to be set at the beginning.
 // Parity settings are:
@@ -257,10 +256,11 @@ bool test_main(void) {
 
   // If we're testing UART0 we need to move the console to UART1.
   if (uart_idx == 0) {
+    CHECK(kDtUartCount >= 2, "This test needs a second UART for the console");
     CHECK_STATUS_OK(
         uart_testutils_select_pinmux(&pinmux, 1, kUartPinmuxChannelConsole));
     ottf_console_configure_uart(ottf_console_get(),
-                                dt_uart_primary_reg_block(kDtUart1));
+                                dt_uart_primary_reg_block((dt_uart_t)1));
   }
 
   // Configure the UART under test.
