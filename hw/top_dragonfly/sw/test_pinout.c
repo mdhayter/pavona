@@ -80,3 +80,7 @@ status_t test_pinout_i2c_pads(dt_i2c_t i2c_dt,
 
   return OK_STATUS();
 }
+
+// Dragonfly has no board with an I2C Pmod: I2C0, its only I2C, on its
+// dedicated pads.
+const dt_i2c_t kTestPinoutPmodI2c = kDtI2c0;
