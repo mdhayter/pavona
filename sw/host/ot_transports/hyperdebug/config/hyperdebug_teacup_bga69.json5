@@ -86,6 +86,16 @@
       "name": "IOA7",
       "alias_of": "CN7_4"
     },
+    // The pins of pwm_smoketest, where Egret's test pinout puts them
+    // (kTestPinoutPwmTestPads in test_pinout.c).
+    {
+      "name": "PWM_OUT",
+      "alias_of": "IOA8"
+    },
+    {
+      "name": "PWM_SAMPLE_START",
+      "alias_of": "IOA7"
+    },
     {
       "name": "IOR1",
       "alias_of": "CN7_16"
