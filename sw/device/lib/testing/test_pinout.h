@@ -133,6 +133,15 @@ OT_WARN_UNUSED_RESULT
 status_t test_pinout_i2c_pads(dt_i2c_t i2c_dt,
                               i2c_pinmux_platform_id_t platform,
                               dt_pad_t *sda_pad, dt_pad_t *scl_pad);
+
+/**
+ * The I2C instance that tests use for a device on the board's I2C Pmod. Tests
+ * connect it with i2c_testutils' `I2cPinmuxPlatformIdCw310Pmod` platform,
+ * which here means "the board's I2C Pmod" on any top. A top whose boards have
+ * no I2C Pmod gives the I2C the tests should use otherwise (on its dedicated
+ * pads, say). Only on a top with I2C.
+ */
+extern const dt_i2c_t kTestPinoutPmodI2c;
 #endif  // HAS_I2C
 
 // HAS_USBDEV: defined on a top with a USB device (see test_pinout_intf).
