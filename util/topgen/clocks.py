@@ -1,9 +1,10 @@
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
-from typing import Dict, List, NamedTuple, Tuple
+from typing import Dict, List, NamedTuple, Tuple, Union
 
 from basegen.lib import Name
 
@@ -225,7 +226,12 @@ class TypedClocks(NamedTuple):
 class UnmanagedClocks:
     '''Unmanaged clock connections for the chip.'''
 
-    def __init__(self, raw: List[object]):
+    def __init__(self, raw: Union[List[object], Dict[str, object]]):
+        # A top's description lists the clocks; the complete configuration (the top's
+        # .gen.hjson, which later generators read back) has them keyed by name, as _asdict()
+        # writes them.
+        if isinstance(raw, dict):
+            raw = list(raw.values())
         self.clks = {clk['name']: UnmanagedClock(clk) for clk in raw}
 
     def _asdict(self) -> Dict[str, object]:

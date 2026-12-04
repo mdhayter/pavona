@@ -1,8 +1,9 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
 from .clocks import Clocks
 
@@ -243,7 +244,12 @@ class UnmanagedReset:
 class UnmanagedResets:
     '''Unmanaged reset connections for the chip.'''
 
-    def __init__(self, raw: List[object]):
+    def __init__(self, raw: Union[List[object], Dict[str, object]]):
+        # A top's description lists the resets; the complete configuration (the top's
+        # .gen.hjson, which later generators read back) has them keyed by name, as _asdict()
+        # writes them.
+        if isinstance(raw, dict):
+            raw = list(raw.values())
         self.resets = {reset['name']: UnmanagedReset(reset) for reset in raw}
 
     def _asdict(self) -> Dict[str, object]:
