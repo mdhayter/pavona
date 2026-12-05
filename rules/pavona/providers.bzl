@@ -28,6 +28,10 @@ Genesys2BinaryInfo = provider(
     doc = "Digilent Genesys 2 Binary Info",
 )
 
+NexysVideoBinaryInfo = provider(
+    doc = "Digilent Nexys Video Binary Info",
+)
+
 SiliconBinaryInfo = provider(
     doc = "Silicon Binary Info",
 )
@@ -48,6 +52,7 @@ ALL_BINARY_PROVIDERS = [
     Cw310BinaryInfo,
     Cw340BinaryInfo,
     Genesys2BinaryInfo,
+    NexysVideoBinaryInfo,
     SiliconBinaryInfo,
     SimDvBinaryInfo,
     SimVerilatorBinaryInfo,

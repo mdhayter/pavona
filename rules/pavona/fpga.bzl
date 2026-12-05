@@ -9,6 +9,7 @@ load(
     "Cw310BinaryInfo",
     "Cw340BinaryInfo",
     "Genesys2BinaryInfo",
+    "NexysVideoBinaryInfo",
 )
 load(
     "@pavona_pavona//rules/pavona:util.bzl",
@@ -114,13 +115,13 @@ def _transform(ctx, exec_env, name, elf, binary, signed_bin, disassembly, mapfil
     }
 
 def _test_dispatch(ctx, exec_env, firmware):
-    """Dispatch a test for the fpga_cw3{05,10,40} and fpga_genesys2 environments.
+    """Dispatch a test for the fpga_cw3{05,10,40}, fpga_genesys2 and fpga_nexysvideo environments.
 
     Args:
       ctx: The rule context.
       exec_env: The ExecEnvInfo for this environment.
-      firmware: A label with a Cw3{05,10,40}BinaryInfo or Genesys2BinaryInfo
-        provider attached.
+      firmware: A label with a Cw3{05,10,40}BinaryInfo, Genesys2BinaryInfo or
+        NexysVideoBinaryInfo provider attached.
     Returns:
       (File, List[File]) The test script and needed runfiles.
     """
@@ -237,6 +238,21 @@ def _fpga_genesys2(ctx):
 
 fpga_genesys2 = rule(
     implementation = _fpga_genesys2,
+    attrs = exec_env_common_attrs(),
+    toolchains = [LOCALTOOLS_TOOLCHAIN],
+)
+
+def _fpga_nexysvideo(ctx):
+    fields = exec_env_as_dict(ctx)
+    return ExecEnvInfo(
+        provider = NexysVideoBinaryInfo,
+        test_dispatch = _test_dispatch,
+        transform = _transform,
+        **fields
+    )
+
+fpga_nexysvideo = rule(
+    implementation = _fpga_nexysvideo,
     attrs = exec_env_common_attrs(),
     toolchains = [LOCALTOOLS_TOOLCHAIN],
 )

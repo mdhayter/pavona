@@ -83,6 +83,10 @@ typedef enum device_type {
    * Represents the "Digilent Genesys 2" device, a Kintex-7 FPGA board.
    */
   kDeviceFpgaGenesys2 = kDeviceFpgaBase + 3,
+  /**
+   * Represents the "Digilent Nexys Video" device, an Artix-7 FPGA board.
+   */
+  kDeviceFpgaNexysVideo = kDeviceFpgaBase + 4,
 } device_type_t;
 
 /**
