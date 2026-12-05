@@ -48,14 +48,14 @@ impl Chip for Ft4232hq {
     const SPI_CS_PIN: &'static str = "bdbus3";
 }
 
-/// The FT2232H on a Digilent Genesys 2 (USB PROG port). Channel A's ADBUS0-3
-/// carry SPI and ADBUS4-7 are GPIOs; ACBUS0-7 (the board's DPTI signals) are
-/// GPIOs too. Channel B is the board's JTAG cable: it is
-/// opened only to load a bitstream, so other JTAG tools can use it otherwise.
-/// The board's console UART is a separate FT232R.
-pub struct Ft2232hGenesys2 {}
+/// The FT2232H on a Digilent board's USB PROG port, wired the same way on the
+/// Genesys 2 and the Nexys Video. Channel A's ADBUS0-3 carry SPI and ADBUS4-7
+/// are GPIOs; ACBUS0-7 (the board's DPTI signals) are GPIOs too. Channel B is
+/// the board's JTAG cable: it is opened only to load a bitstream, so other JTAG
+/// tools can use it otherwise. The board's console UART is a separate FT232R.
+pub struct Ft2232hDigilent {}
 
-impl Chip for Ft2232hGenesys2 {
+impl Chip for Ft2232hDigilent {
     const PRODUCT_ID: u16 = 0x6010;
     const UART_PRODUCT_ID: u16 = 0x6001;
     const INTERFACES: &'static [ftdi::Interface] = &[ftdi::Interface::A];

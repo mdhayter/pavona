@@ -1,0 +1,52 @@
+// Copyright Mark Hayter.
+// Licensed under the Apache License, Version 2.0, see LICENSE for details.
+// SPDX-License-Identifier: Apache-2.0
+
+// Copied (and modified) from pavona_ftdi_genesys2.json5: the boards wire their
+// FT2232H and FT232R the same way.
+
+// A Digilent Nexys Video, through the FT2232H on its USB PROG port, for any top
+// built for the board. Channel A: ADBUS0-3 carry SPI (chip select on ADBUS3);
+// ADBUS4-7 are general-purpose pins. Channel B is the board's JTAG, used to
+// load bitstreams. `fpga load-bitstream` then resets the chip (RESET) to read
+// the loaded design's USR_ACCESS value, so it needs the top's configuration
+// below, which names RESET.
+//
+// Which of ADBUS4-7 drive the chip's reset and straps depends on the top's
+// FPGA build, so this board configuration does not name them. A top gives its
+// own configuration with `--conf`, which includes this file and adds them:
+//   {
+//     "includes": ["/__builtin__/pavona_ftdi_nexysvideo.json5"],
+//     "pins": [{ "name": "RESET", "alias_of": "adbus7", ... }],
+//     "strappings": [...]
+//   }
+//
+// The console is the board's FT232R (USB UART port). Numbered UARTs count the
+// FT232R ports in enumeration order, and this file names the first one. With a
+// second FT232R attached (such as a PmodUSBUART), the first may not be the
+// board's: the top then writes its own configuration that does not include
+// this file, and gives its own console (and SPI) with the port's path, as
+// Wren's does:
+//   { "interface": "ftdi_nexysvideo",
+//     "uarts": [{ "name": "console", "alias_of": "/dev/serial/by-id/usb-FTDI_..." }], ... }
+// A configuration that includes this file cannot change the console's alias.
+{
+  "interface": "ftdi_nexysvideo",
+  "spi": [
+    {
+      "name": "BOOTSTRAP"
+    }
+  ],
+  "uarts": [
+    {
+      "name": "console",
+      "baudrate": 115200,
+      "parity": "None",
+      "stopbits": "Stop1",
+      "alias_of": "0"
+    }
+  ],
+  "provides": {
+    "chip": "opentitan"
+  }
+}

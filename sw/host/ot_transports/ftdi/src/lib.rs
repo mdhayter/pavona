@@ -30,7 +30,7 @@ pub mod fpga;
 pub mod gpio;
 pub mod spi;
 
-use chip::{Chip, Ft2232hGenesys2, Ft4232hq};
+use chip::{Chip, Ft2232hDigilent, Ft4232hq};
 
 #[derive(Default)]
 struct Inner {
@@ -241,10 +241,20 @@ builtin_file!(
 
 define_interface!(
     "ftdi_genesys2",
-    FtdiBackend<Ft2232hGenesys2>,
+    FtdiBackend<Ft2232hDigilent>,
     "/__builtin__/pavona_ftdi_genesys2.json5"
 );
 builtin_file!(
     "pavona_ftdi_genesys2.json5",
     include_str!("../config/pavona_ftdi_genesys2.json5")
+);
+
+define_interface!(
+    "ftdi_nexysvideo",
+    FtdiBackend<Ft2232hDigilent>,
+    "/__builtin__/pavona_ftdi_nexysvideo.json5"
+);
+builtin_file!(
+    "pavona_ftdi_nexysvideo.json5",
+    include_str!("../config/pavona_ftdi_nexysvideo.json5")
 );
