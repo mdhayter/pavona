@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -105,6 +106,22 @@ where
     }
 }
 
+/// Writes out the data that `rx` has not read yet and another reader of the same broadcaster has,
+/// without reading more from the UART.
+fn write_buffered<T, W>(rx: &Broadcaster<T>, w: &mut W) -> Result<()>
+where
+    W: Write,
+{
+    let mut buf = [0u8; 256];
+    loop {
+        let len = rx.read_buffered(&mut buf);
+        if len == 0 {
+            return w.flush().map_err(Into::into);
+        }
+        w.write_all(&buf[..len])?;
+    }
+}
+
 impl CommandDispatch for Console {
     fn run(
         &self,
@@ -151,6 +168,10 @@ impl CommandDispatch for Console {
         let status = transport.relinquish_exclusive_access(|| {
             opentitanlib::util::runtime::block_on(async {
                 let uart_rx = Broadcaster::new(uart.clone());
+                // Every reader exists before any data is read: one created later starts where
+                // the others have got to, and misses what they read before.
+                let file_rx = logfile.is_some().then(|| uart_rx.clone());
+                let output_rx = (!self.timestamp).then(|| uart_rx.clone());
 
                 let tx = async {
                     if let Some(stdin) = stdin.as_mut() {
@@ -161,18 +182,18 @@ impl CommandDispatch for Console {
                 };
 
                 let log_to_file = async {
-                    if let Some(file) = logfile.as_mut() {
-                        pipe_output(&uart_rx.clone(), file).await
+                    if let (Some(rx), Some(file)) = (file_rx.as_ref(), logfile.as_mut()) {
+                        pipe_output(rx, file).await
                     } else {
                         std::future::pending().await
                     }
                 };
 
                 let log_to_output = async {
-                    if !self.timestamp {
+                    if let Some(rx) = output_rx.as_ref() {
                         // If we want timestamp (similar to how FPGA tests log their outputs),
                         // we can defer this to `UartConsole::interact`. Otherwise pipe to stdout directly.
-                        pipe_output(&uart_rx.clone(), &mut std::io::stdout()).await
+                        pipe_output(rx, &mut std::io::stdout()).await
                     } else {
                         std::future::pending().await
                     }
@@ -180,12 +201,22 @@ impl CommandDispatch for Console {
 
                 let rx = async { console.interact_async(&uart_rx, !self.timestamp).await };
 
-                Result::<_>::Ok(tokio::select! {
+                let status = tokio::select! {
                     v = tx => Err(v?),
                     v = log_to_file => Err(v?),
                     v = log_to_output => Err(v?),
                     v = rx => Ok(v?),
-                })
+                };
+
+                // The console can stop (an exit expression matched, or the timeout) before the
+                // output readers have written everything it read: write out the rest.
+                if let (Some(rx), Some(file)) = (file_rx.as_ref(), logfile.as_mut()) {
+                    write_buffered(rx, file)?;
+                }
+                if let Some(rx) = output_rx.as_ref() {
+                    write_buffered(rx, &mut std::io::stdout())?;
+                }
+                Result::<_>::Ok(status)
             })
         })??;
 
