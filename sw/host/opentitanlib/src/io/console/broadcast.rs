@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -77,6 +78,31 @@ impl<T> BroadcasterInner<T> {
         self.reader_pos.iter().filter(|x| x.is_some()).count()
     }
 
+    /// Copies data that reader `index` has not read yet from the buffer into `buf`, returning the
+    /// number of bytes copied: 0 if the reader has read everything in the buffer.
+    fn read_buffered(&mut self, index: usize, buf: &mut [u8]) -> usize {
+        let current_pos = self.reader_pos[index].unwrap();
+        if current_pos >= self.buffer.len() {
+            return 0;
+        }
+
+        let (front, back) = self.buffer.as_slices();
+
+        let front_skip = std::cmp::min(current_pos, front.len());
+        let front_copy = std::cmp::min(front.len() - front_skip, buf.len());
+        buf[..front_copy].copy_from_slice(&front[front_skip..][..front_copy]);
+
+        let back_skip = current_pos.saturating_sub(front_skip);
+        let back_copy = std::cmp::min(back.len() - back_skip, buf.len() - front_copy);
+        buf[front_copy..][..back_copy].copy_from_slice(&back[back_skip..][..back_copy]);
+
+        let copy_len = front_copy + back_copy;
+        *self.reader_pos[index].as_mut().unwrap() += copy_len;
+
+        self.shrink();
+        copy_len
+    }
+
     fn shrink(&mut self) {
         // Now go through all reader_pos to see if we can drop some buffer now.
         let Some(min_pos) = self.reader_pos.iter().filter_map(|x| *x).min() else {
@@ -105,6 +131,16 @@ impl<T> Broadcaster<T> {
         }
     }
 
+    /// Copies data that this instance has not read yet, and that another instance has already
+    /// received, into `buf`, without reading from the inner device. Returns the number of bytes
+    /// copied: 0 once this instance has caught up with what has been received.
+    ///
+    /// Use it to drain an instance when another stops reading, for example to write out the rest
+    /// of the output that was received before a console's exit condition matched.
+    pub fn read_buffered(&self, buf: &mut [u8]) -> usize {
+        self.inner.lock().unwrap().read_buffered(self.index, buf)
+    }
+
     /// Obtain a weak instance of this broadcaster that would not consume data.
     pub fn downgrade(&self) -> WeakBroadcaster<T> {
         WeakBroadcaster {
@@ -117,24 +153,9 @@ impl<T: ConsoleDevice> ConsoleDevice for Broadcaster<T> {
     fn poll_read(&self, cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<Result<usize>> {
         let mut inner = self.inner.lock().unwrap();
 
-        let current_pos = inner.reader_pos[self.index].unwrap();
-        if current_pos < inner.buffer.len() {
-            // Still more data to read from the buffer.
-            // Do some reading first.
-            let (front, back) = inner.buffer.as_slices();
-
-            let front_skip = std::cmp::min(current_pos, front.len());
-            let front_copy = std::cmp::min(front.len() - front_skip, buf.len());
-            buf[..front_copy].copy_from_slice(&front[front_skip..][..front_copy]);
-
-            let back_skip = current_pos.saturating_sub(front_skip);
-            let back_copy = std::cmp::min(back.len() - back_skip, buf.len() - front_copy);
-            buf[front_copy..][..back_copy].copy_from_slice(&back[back_skip..][..back_copy]);
-
-            let copy_len = front_copy + back_copy;
-            *inner.reader_pos[self.index].as_mut().unwrap() += copy_len;
-
-            inner.shrink();
+        // Still more data to read from the buffer: do some reading first.
+        let copy_len = inner.read_buffered(self.index, buf);
+        if copy_len > 0 {
             return Poll::Ready(Ok(copy_len));
         }
 
@@ -238,5 +259,59 @@ impl<T> WeakBroadcaster<T> {
             inner: self.inner.clone(),
             index,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A console device whose received data is given up front.
+    struct FakeConsole(Mutex<VecDeque<u8>>);
+
+    impl ConsoleDevice for FakeConsole {
+        fn poll_read(&self, _cx: &mut Context<'_>, buf: &mut [u8]) -> Poll<Result<usize>> {
+            let mut data = self.0.lock().unwrap();
+            if data.is_empty() {
+                return Poll::Pending;
+            }
+            let len = std::cmp::min(buf.len(), data.len());
+            for (dst, src) in buf.iter_mut().zip(data.drain(..len)) {
+                *dst = src;
+            }
+            Poll::Ready(Ok(len))
+        }
+
+        fn write(&self, _buf: &[u8]) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn read_buffered_drains_what_another_reader_received() -> Result<()> {
+        let rx = Broadcaster::new(FakeConsole(Mutex::new(
+            b"hello, world".iter().copied().collect(),
+        )));
+        let other = rx.clone();
+        let mut buf = [0u8; 16];
+
+        // Nothing received yet: nothing buffered for the other reader.
+        assert_eq!(other.read_buffered(&mut buf), 0);
+
+        // One reader receives part of the data, a byte at a time.
+        for _ in 0..5 {
+            assert_eq!(rx.read(&mut buf[..1])?, 1);
+        }
+
+        // The other gets what was received, in two parts, and no more: the rest stays in the
+        // device.
+        assert_eq!(other.read_buffered(&mut buf[..3]), 3);
+        assert_eq!(&buf[..3], b"hel");
+        assert_eq!(other.read_buffered(&mut buf), 2);
+        assert_eq!(&buf[..2], b"lo");
+        assert_eq!(other.read_buffered(&mut buf), 0);
+        assert_eq!(rx.read(&mut buf)?, 7);
+        assert_eq!(&buf[..7], b", world");
+        Ok(())
     }
 }
