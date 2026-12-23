@@ -6,13 +6,11 @@
 #include "sw/device/lib/arch/device.h"
 #include "sw/device/lib/base/abs_mmio.h"
 #include "sw/device/lib/base/bitfield.h"
-#include "sw/device/lib/base/csr.h"
 #include "sw/device/lib/base/mmio.h"
 #include "sw/device/lib/dif/dif_base.h"
 #include "sw/device/lib/dif/dif_gpio.h"
 #include "sw/device/lib/dif/dif_pinmux.h"
 #include "sw/device/lib/dif/dif_rstmgr.h"
-#include "sw/device/lib/dif/dif_rv_core_ibex.h"
 #include "sw/device/lib/dif/dif_uart.h"
 #include "sw/device/lib/runtime/hart.h"
 #include "sw/device/lib/runtime/log.h"
@@ -26,6 +24,13 @@
 
 #ifdef HAS_RETENTION_RAM
 #include "sw/device/silicon_creator/lib/drivers/retention_sram.h"
+#endif
+
+#ifdef HAS_RV_CORE_IBEX
+#include "sw/device/lib/base/csr.h"
+#include "sw/device/lib/dif/dif_rv_core_ibex.h"
+#else
+#include "sw/device/lib/testing/test_rom/test_rom_core.h"
 #endif
 
 // Bootstrap writes the flash.
@@ -65,11 +70,13 @@ static dif_flash_ctrl_state_t flash_ctrl;
 #endif
 
 static const dt_uart_t kUart0Dt = kDtUart0;
+#ifdef HAS_RV_CORE_IBEX
 static const dt_rv_core_ibex_t kRvCoreIbexDt = kDtRvCoreIbex;
+#endif
 
 #ifdef HAS_OTP_CTRL
 static const dt_otp_ctrl_t kOtpCtrlDt = kDtOtpCtrl;
-#else
+#elif defined(HAS_RV_CORE_IBEX)
 // Copied from sw/device/lib/crypto/drivers/rv_core_ibex.c.
 // TODO: Move the Ibex CSR field definitions to a shared header.
 enum {
@@ -104,9 +111,11 @@ typedef void ottf_entry_point(void);
 static dif_pinmux_t pinmux;
 static dif_rstmgr_t rstmgr;
 static dif_uart_t uart0;
+#ifdef HAS_RV_CORE_IBEX
 static dif_rv_core_ibex_t ibex;
+#endif
 
-#ifndef HAS_ROM_CTRL1
+#if !defined(HAS_ROM_CTRL1) && defined(HAS_RV_CORE_IBEX)
 /**
  * Compute the virtual address corresponding to the physical address `lma_addr`.
  *
@@ -142,6 +151,7 @@ bool rom_test_main(void) {
 #endif
 #endif
 
+#ifdef HAS_RV_CORE_IBEX
   // Initialize Ibex cpuctrl (contains icache / security feature enablements).
   uint32_t cpuctrl_csr;
   CSR_READ(CSR_REG_CPUCTRL, &cpuctrl_csr);
@@ -156,6 +166,9 @@ bool rom_test_main(void) {
   cpuctrl_csr = bitfield_field32_write(
       cpuctrl_csr, (bitfield_field32_t){.mask = 0x3f, .index = 0}, cpuctrl_val);
   CSR_WRITE(CSR_REG_CPUCTRL, cpuctrl_csr);
+#else
+  test_rom_core_init();
+#endif  // HAS_RV_CORE_IBEX
 
   // Initial sec_mmio, required by bootstrap and its dependencies.
   sec_mmio_init();
@@ -236,9 +249,13 @@ bool rom_test_main(void) {
 
   // Print the FPGA version-id.
   // This is guaranteed to be zero on all non-FPGA implementations.
+#ifdef HAS_RV_CORE_IBEX
   dif_rv_core_ibex_fpga_info_t fpga;
   CHECK_DIF_OK(dif_rv_core_ibex_init_from_dt(kRvCoreIbexDt, &ibex));
   CHECK_DIF_OK(dif_rv_core_ibex_read_fpga_info(&ibex, &fpga));
+#else
+  uint32_t fpga = test_rom_core_fpga_info();
+#endif  // HAS_RV_CORE_IBEX
   if (fpga != 0) {
     LOG_INFO("TestROM:%08x", fpga);
   }
@@ -268,6 +285,7 @@ bool rom_test_main(void) {
   uintptr_t entry_point = manifest_entry_point_get(manifest);
   // Enable address translation if manifest says to
   if (manifest->address_translation == kHardenedBoolTrue) {
+#ifdef HAS_RV_CORE_IBEX
     dif_rv_core_ibex_addr_translation_mapping_t addr_map = {
         .matching_addr = (uintptr_t)_rom_ext_virtual_start_address,
         .remap_addr = (uintptr_t)manifest,
@@ -286,6 +304,9 @@ bool rom_test_main(void) {
         &ibex, kDifRvCoreIbexAddrTranslationSlot_0,
         kDifRvCoreIbexAddrTranslationIBus));
     entry_point = rom_ext_vma_get(manifest, entry_point);
+#else
+    CHECK(false, "The manifest asks for address translation: not supported");
+#endif  // HAS_RV_CORE_IBEX
   }
 
   // Jump to the OTTF in flash. Within the flash binary, it is the
