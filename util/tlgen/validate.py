@@ -205,6 +205,10 @@ def validate(obj: Dict[Any, Any]) -> Optional[Xbar]:
             node.pipeline = nodeobj.get("pipeline", False)
             node.req_fifo_pass = nodeobj.get("req_fifo_pass", False)
             node.rsp_fifo_pass = nodeobj.get("rsp_fifo_pass", False)
+            node.cdc = nodeobj.get("cdc", "async")
+            node.cdc_depth = int(nodeobj.get("cdc_depth", 1))
+            if node.cdc not in ("async", "gearbox"):
+                raise SystemExit(f"{node.name}: no crossing of kind {node.cdc}")
 
         xbar.nodes.append(node)
 

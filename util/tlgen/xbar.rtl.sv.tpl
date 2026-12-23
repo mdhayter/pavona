@@ -218,9 +218,9 @@ ${"end" if loop.last else ""}
   # TODO lowrisc/opentitan#15754: Pass this parameter through the tlgen script instead of hardcoding
 %>\
   % if isinstance(block, AsyncFifo):
-  tlul_fifo_async #(
-    .ReqDepth        (1),
-    .RspDepth        (1)
+  tlul_fifo_${block.cdc} #(
+    .ReqDepth        (${block.cdc_depth}),
+    .RspDepth        (${block.cdc_depth})
   ) u_${stripped_name} (
     .clk_h_i      (${block.clocks[0]}),
     .rst_h_ni     (${block.resets[0]}),

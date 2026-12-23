@@ -58,6 +58,12 @@ class Node:
     req_fifo_pass = True
     rsp_fifo_pass = True
 
+    # The crossing to this node, if its clock is not the crossbar's: "async", or
+    # "gearbox" for a host on an aligned clock of twice the crossbar's
+    # frequency; and the depth of its queues
+    cdc = "async"
+    cdc_depth = 1
+
     def __init__(self,
                  name: str,
                  clock: str,

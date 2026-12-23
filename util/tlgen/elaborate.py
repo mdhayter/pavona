@@ -71,6 +71,9 @@ def process_node(node: Node, xbar: Xbar) -> Xbar:
             new_fifo.clocks.append(node.clocks[0])
             new_fifo.resets.append(node.resets[0])
 
+        new_fifo.cdc = node.cdc
+        new_fifo.cdc_depth = node.cdc_depth
+
         # Async FIFOs copy the address spaces from the outer node.
         new_fifo.addr_spaces = node.addr_spaces
 

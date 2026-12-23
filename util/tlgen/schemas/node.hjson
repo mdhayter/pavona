@@ -28,6 +28,14 @@
     rsp_fifo_pass: {
       type: "boolean",
       description: "If true, pipeline fifo has passthrough behavior on rsp"
+    }
+    cdc: {
+      description: "The crossing to this node if its clock is not the crossbar's: async (default), or gearbox for a host on an aligned clock of twice the frequency."
+      type: "string"
+    }
+    cdc_depth: {
+      description: "Depth of the crossing's queues; default 1."
+      type: "integer"
     },
     inst_type: { type: "string", description: "Instance type" },
     xbar: { type: "boolean", description: "If true, the node is connected to another Xbar" },
