@@ -7,11 +7,11 @@ index a4beeb6..3b782ad 100644
      ee_printf("Iterations       : %lu\n",
                (long unsigned)default_num_contexts * results[0].iterations);
 +    ee_u32 coremark_per_100mhz =
-+        100000000 * default_num_contexts * results[0].iterations / total_time;
++        100000000 / (total_time / (default_num_contexts * results[0].iterations));
 +    ee_u32 coremark_per_mhz = coremark_per_100mhz / 100;
 +    ee_u32 coremark_per_mhz_remainder =
 +        coremark_per_100mhz - coremark_per_mhz * 100;
-+    ee_printf("CoreMark/MHz     : %u.%u\n", coremark_per_mhz,
++    ee_printf("CoreMark/MHz     : %u.%02u\n", coremark_per_mhz,
 +              coremark_per_mhz_remainder);
      ee_printf("Compiler version : %s\n", COMPILER_VERSION);
      ee_printf("Compiler flags   : %s\n", COMPILER_FLAGS);
