@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
+load("//hw/top:defs.bzl", "pavona_test_envs")
 load("//rules:cross_platform.bzl", "dual_cc_device_library_of", "dual_cc_library", "dual_inputs")
 load(
     "//rules/pavona:defs.bzl",
@@ -62,7 +63,14 @@ cc_test(
 pavona_test(
     name = "crc32_functest",
     srcs = ["crc32_functest.c"],
-    exec_env = EGRET_TEST_ENVS,
+    exec_env = dicts.add(
+        # Needs a core with Zbc.
+        pavona_test_envs([
+            "fpga_test_rom",
+            "sim_verilator",
+        ]),
+        EGRET_TEST_ENVS,
+    ),
     verilator = verilator_params(
         timeout = "long",
     ),
