@@ -161,10 +161,3 @@ void ibex_clear_nmi(ibex_nmi_source_t nmi_src) {
   abs_mmio_write32(rv_core_ibex_base() + RV_CORE_IBEX_NMI_STATE_REG_OFFSET,
                    nmi_src);
 }
-
-// `extern` declarations to give the inline functions in the corresponding
-// header a link location.
-extern void ibex_mcycle_zero(void);
-extern uint32_t ibex_mcycle32(void);
-extern uint64_t ibex_mcycle(void);
-extern uint64_t ibex_time_to_cycles(uint64_t time_us);
