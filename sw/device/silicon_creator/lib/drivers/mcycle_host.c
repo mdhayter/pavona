@@ -5,7 +5,7 @@
 #include <pthread.h>
 #include <time.h>
 
-#include "sw/device/silicon_creator/lib/drivers/ibex.h"
+#include "sw/device/silicon_creator/lib/drivers/mcycle.h"
 
 // These constants are used by the pwrmgr_cdc_sync function to compute its
 // polling delay.  We supply reasonable values for host tests to execute.
