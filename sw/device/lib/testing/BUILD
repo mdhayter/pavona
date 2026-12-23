@@ -428,16 +428,27 @@ cc_library(
     name = "rand_testutils",
     srcs = ["rand_testutils.c"],
     hdrs = ["rand_testutils.h"],
+    # The header depends on it, so it must reach the users of this library.
+    defines = pavona_if_ip(
+        "rv_core_ibex",
+        ["OPENTITAN_HAS_RV_CORE_IBEX"],
+        [],
+    ),
     target_compatible_with = [PAVONA_CPU],
     deps = [
-        ":rv_core_ibex_testutils",
         "//hw/top:top_lib",
         "//sw/device/lib/arch:device",
         "//sw/device/lib/base:memory",
-        "//sw/device/lib/dif:rv_core_ibex",
         "//sw/device/lib/runtime:log",
         "//sw/device/lib/testing/test_framework:check",
-    ],
+    ] + pavona_if_ip(
+        "rv_core_ibex",
+        [
+            ":rv_core_ibex_testutils",
+            "//sw/device/lib/dif:rv_core_ibex",
+        ],
+        [],
+    ),
 )
 
 cc_library(

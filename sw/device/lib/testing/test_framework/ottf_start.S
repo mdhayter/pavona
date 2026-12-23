@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -90,6 +91,44 @@ _ottf_interrupt_vector:
 
   .option pop
 
+  /**
+   * The single trap entry (direct mode) for a core without vectored mode.
+   *
+   * `_ottf_start` finds out if the core needs it; Ibex doesn't. Goes to the same
+   * handlers as the vectors above. The handlers save every register they use, so
+   * t0 is restored before the jump.
+   */
+  .balign 128
+  .global _ottf_directmode_entry
+  .type _ottf_directmode_entry, @function
+_ottf_directmode_entry:
+  csrw mscratch, t0
+  csrr t0, mcause
+  bgez t0, .L_exception
+  // An interrupt: drop the interrupt bit, leaving twice the ID.
+  slli t0, t0, 1
+  addi t0, t0, -(2 * 3)
+  beqz t0, .L_irq_software
+  addi t0, t0, -(2 * (7 - 3))
+  beqz t0, .L_irq_timer
+  addi t0, t0, -(2 * (11 - 7))
+  beqz t0, .L_irq_external
+  // Any other interrupt, as in the vectors above.
+  unimp
+.L_exception:
+  csrr t0, mscratch
+  j handler_exception
+.L_irq_software:
+  csrr t0, mscratch
+  j handler_irq_software
+.L_irq_timer:
+  csrr t0, mscratch
+  j handler_irq_timer
+.L_irq_external:
+  csrr t0, mscratch
+  j handler_irq_external
+  .size _ottf_directmode_entry, .-_ottf_directmode_entry
+
 // -----------------------------------------------------------------------------
 
 /**
@@ -139,9 +178,17 @@ _ottf_start:
    * Set well-defined interrupt/exception handlers.
    *
    * The lowest two bits should be `0b01` to ensure we use vectored interrupts.
+   * `mtvec` only ever reads back a mode that the core has, so if the lowest bit
+   * doesn't stay set, use the entry for direct mode.
    */
   la   t0, (_ottf_interrupt_vector + 1)
   csrw mtvec, t0
+  csrr t0, mtvec
+  andi t0, t0, 1
+  bnez t0, .L_mtvec_done
+  la   t0, _ottf_directmode_entry
+  csrw mtvec, t0
+.L_mtvec_done:
 
   /**
    * Setup C Runtime
