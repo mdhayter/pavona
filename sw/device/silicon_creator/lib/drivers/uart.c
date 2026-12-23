@@ -11,7 +11,7 @@
 #include "sw/device/lib/arch/device.h"
 #include "sw/device/lib/base/abs_mmio.h"
 #include "sw/device/lib/base/bitfield.h"
-#include "sw/device/silicon_creator/lib/drivers/ibex.h"
+#include "sw/device/silicon_creator/lib/drivers/mcycle.h"
 #include "sw/device/silicon_creator/lib/error.h"
 
 #include "hw/top/uart_regs.h"  // Generated.
