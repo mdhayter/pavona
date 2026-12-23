@@ -321,10 +321,28 @@ pavona_test(
     ],
 )
 
+# The cycle counter alone, for code that also runs on tops without rv_core_ibex.
+dual_cc_library(
+    name = "mcycle",
+    srcs = dual_inputs(
+        device = ["mcycle.c"],
+        host = ["mcycle_host.c"],
+    ),
+    hdrs = dual_inputs(
+        shared = ["mcycle.h"],
+    ),
+    deps = dual_inputs(
+        shared = [
+            "//sw/device/lib/arch:device",
+            "//sw/device/lib/base:csr",
+            "//sw/device/lib/base:macros",
+        ],
+    ),
+)
+
 dual_cc_library(
     name = "ibex",
     srcs = dual_inputs(
-        host = ["ibex_host.c"],
         shared = ["ibex.c"],
     ),
     hdrs = dual_inputs(
@@ -332,6 +350,7 @@ dual_cc_library(
     ),
     deps = dual_inputs(
         shared = [
+            ":mcycle",
             "//hw/top:rv_core_ibex_c_regs",
             "//hw/top/dt",
             "//sw/device/lib/arch:device",
@@ -891,7 +910,7 @@ cc_library(
     srcs = ["uart.c"],
     hdrs = ["uart.h"],
     deps = [
-        ":ibex",
+        ":mcycle",
         "//hw/top:uart_c_regs",
         "//hw/top/dt",
         "//sw/device/lib/arch:device",

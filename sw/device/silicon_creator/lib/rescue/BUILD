@@ -11,6 +11,7 @@ RESCUE_DEPS = [
     "//sw/device/silicon_creator/lib:manifest",
     "//sw/device/silicon_creator/lib/drivers:flash_ctrl",
     "//sw/device/silicon_creator/lib/drivers:lifecycle",
+    "//sw/device/silicon_creator/lib/drivers:mcycle",
     "//sw/device/silicon_creator/lib/drivers:pinmux",
     "//sw/device/silicon_creator/lib/drivers:retention_sram",
     "//sw/device/silicon_creator/lib/drivers:rstmgr",
@@ -40,7 +41,6 @@ cc_library(
     deps = [
         ":rescue",
         ":xmodem",
-        "//sw/device/silicon_creator/lib/drivers:ibex",
     ] + RESCUE_DEPS,
 )
 
