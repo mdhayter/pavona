@@ -708,12 +708,20 @@ pavona_test(
     srcs = ["aon_timer_smoketest.c"],
     exec_env = dicts.add(
         pavona_test_envs(
-            ["fpga_test_rom"],
+            [
+                "fpga_test_rom",
+                "sim_verilator",
+            ],
             required_ips = ["aon_timer"],
         ),
         EGRET_TEST_ENVS,
         EGRET_SILICON_OWNER_ROM_EXT_ENVS,
         DRAGONFLY_TEST_ENVS,
+    ),
+    local_defines = pavona_if_ip(
+        "rv_core_ibex",
+        ["OPENTITAN_HAS_RV_CORE_IBEX"],
+        [],
     ),
     deps = [
         "//hw/top/dt",
@@ -723,7 +731,11 @@ pavona_test(
         "//sw/device/lib/runtime:log",
         "//sw/device/lib/testing:aon_timer_testutils",
         "//sw/device/lib/testing/test_framework:ottf_main",
-    ],
+    ] + pavona_if_ip(
+        "rv_core_ibex",
+        ["//sw/device/lib/dif:rv_core_ibex"],
+        [],
+    ),
 )
 
 pavona_test(
@@ -4203,7 +4215,10 @@ pavona_test(
     srcs = ["rv_plic_smoketest.c"],
     exec_env = dicts.add(
         pavona_test_envs(
-            ["fpga_test_rom"],
+            [
+                "fpga_test_rom",
+                "sim_verilator",
+            ],
             required_ips = [
                 "rv_plic",
                 "uart",
@@ -4234,7 +4249,10 @@ pavona_test(
     srcs = ["rv_timer_smoketest.c"],
     exec_env = dicts.add(
         pavona_test_envs(
-            ["fpga_test_rom"],
+            [
+                "fpga_test_rom",
+                "sim_verilator",
+            ],
             required_ips = ["rv_timer"],
         ),
         EGRET_TEST_ENVS,
@@ -4970,7 +4988,10 @@ pavona_test(
     srcs = ["uart_smoketest.c"],
     exec_env = dicts.add(
         pavona_test_envs(
-            ["fpga_test_rom"],
+            [
+                "fpga_test_rom",
+                "sim_verilator",
+            ],
             required_ips = ["uart"],
         ),
         EGRET_TEST_ENVS,
