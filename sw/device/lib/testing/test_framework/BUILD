@@ -233,6 +233,11 @@ cc_library(
         "ottf_macros.h",
         "ottf_start.S",
     ],
+    local_defines = pavona_if_ip(
+        "rv_core_ibex",
+        ["OPENTITAN_HAS_RV_CORE_IBEX"],
+        [],
+    ),
     target_compatible_with = [PAVONA_CPU],
     deps = [
         ":check",
@@ -324,7 +329,6 @@ cc_library(
         "//sw/device/lib/base:status",
         "//sw/device/lib/coverage:api",
         "//sw/device/lib/coverage:ottf_runtime",
-        "//sw/device/lib/dif:rv_core_ibex",
         "//sw/device/lib/runtime:log",
         "//sw/device/lib/testing:rand_testutils",
         "//third_party/freertos",
@@ -335,6 +339,10 @@ cc_library(
             ":ottf_alerts",
             ":ottf_test_config",
         ],
+        [],
+    ) + pavona_if_ip(
+        "rv_core_ibex",
+        ["//sw/device/lib/dif:rv_core_ibex"],
         [],
     ),
     # `:ottf` depends on `:ottf_start`, but `:ottf_start` gets its main function
