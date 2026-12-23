@@ -8,6 +8,7 @@ load(
     "@bazel_skylib//lib:dicts.bzl",
     "dicts",
 )
+load("//hw/top:defs.bzl", "pavona_test_envs")
 load(
     "//rules/pavona:defs.bzl",
     "EGRET_CW340_TEST_ENVS",
@@ -37,12 +38,17 @@ pavona_test(
         "-Wno-implicit-int-conversion",
         "-Wno-sign-conversion",
         "-Wno-shorten-64-to-32",
-        "-DITERATIONS=12",
+        # Let CoreMark choose, for the 10 seconds a valid result needs.
+        "-DITERATIONS=0",
         "-DPERFORMANCE_RUN=1",
         "-DTOTAL_DATA_SIZE=2000",
         "-DMAIN_HAS_NOARGC=1",
     ],
     exec_env = dicts.add(
+        pavona_test_envs([
+            "fpga_test_rom",
+            "sim_verilator",
+        ]),
         EGRET_TEST_ENVS,
         EGRET_CW340_TEST_ENVS,
         EGRET_SILICON_OWNER_ROM_EXT_ENVS,
@@ -55,7 +61,7 @@ pavona_test(
     ),
     deps = [
         ":core_portme",
-        "//hw/top_egret/sw/autogen:top_egret",
+        "//sw/device/lib/arch:device",
         "//sw/device/lib/testing/test_framework:check",
         "//sw/device/lib/testing/test_framework:ottf_console",
         "//sw/device/lib/testing/test_framework:ottf_start",
