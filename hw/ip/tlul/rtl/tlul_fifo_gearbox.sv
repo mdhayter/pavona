@@ -158,6 +158,6 @@ module tlul_fifo_gearbox #(
     tl_d_o.d_ready = rsp_ready_q;
   end
 
-  // A device edge in any cycle but the last one means that the clocks are not 2:1 and aligned.
+  // The device side only sends a response when tl_d_o.d_ready promised room for it.
   `ASSERT(RspNoOverflow_A, rsp_push |-> rsp_used < RspPtrW'(RspDepth), clk_d_i, !rst_d_ni)
 endmodule
