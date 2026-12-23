@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -11,14 +12,12 @@
 #include "external/freertos/include/queue.h"
 #include "external/freertos/include/task.h"
 #include "hw/top/dt/rstmgr.h"
-#include "hw/top/dt/rv_core_ibex.h"
 #include "sw/device/lib/arch/device.h"
 #include "sw/device/lib/base/macros.h"
 #include "sw/device/lib/base/mmio.h"
 #include "sw/device/lib/coverage/api.h"
 #include "sw/device/lib/dif/dif_base.h"
 #include "sw/device/lib/dif/dif_rstmgr.h"
-#include "sw/device/lib/dif/dif_rv_core_ibex.h"
 #include "sw/device/lib/runtime/hart.h"
 #include "sw/device/lib/runtime/log.h"
 #include "sw/device/lib/testing/rand_testutils.h"
@@ -28,6 +27,11 @@
 #include "sw/device/lib/testing/test_framework/ottf_isrs.h"
 #include "sw/device/lib/testing/test_framework/ottf_test_config.h"
 #include "sw/device/lib/testing/test_framework/status.h"
+
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
+#include "hw/top/dt/rv_core_ibex.h"
+#include "sw/device/lib/dif/dif_rv_core_ibex.h"
+#endif
 #include "sw/device/silicon_creator/lib/manifest_def.h"
 
 #define MODULE_ID MAKE_MODULE_ID('o', 't', 'm')
@@ -187,9 +191,13 @@ void _ottf_main(void) {
 
   // Initialize a global random number generator testutil context to provide
   // tests with a source of entropy for randomizing test behaviors.
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
   dif_rv_core_ibex_t rv_core_ibex;
   CHECK_DIF_OK(dif_rv_core_ibex_init_from_dt(kDtRvCoreIbex, &rv_core_ibex));
   rand_testutils_rng_ctx = rand_testutils_init(&rv_core_ibex);
+#else
+  rand_testutils_rng_ctx = rand_testutils_init();
+#endif  // OPENTITAN_HAS_RV_CORE_IBEX
 
   // Run the test.
   if (kOttfTestConfig.enable_concurrency) {

@@ -1,13 +1,17 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
 #ifndef OPENTITAN_SW_DEVICE_LIB_TESTING_RAND_TESTUTILS_H_
 #define OPENTITAN_SW_DEVICE_LIB_TESTING_RAND_TESTUTILS_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
 #include "sw/device/lib/testing/rv_core_ibex_testutils.h"
+#endif
 
 /**
  * A random number generator testutil type.
@@ -23,12 +27,17 @@
  *
  * The software PRNG is faster because it consumes very few cycles compared to
  * the hardware - it helps improve the simulation time.
+ *
+ * On a top without rv_core_ibex there is no hardware source: every value comes
+ * from the PRNG, with the same seed in each run.
  */
 typedef struct rand_testutils_rng {
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
   /**
    * An rv_core_ibex DIF handle.
    */
   dif_rv_core_ibex_t *rv_core_ibex;
+#endif
   /**
    * The timeout in microseconds for fetching data from the hardware.
    */
@@ -59,10 +68,14 @@ extern rand_testutils_rng_t rand_testutils_rng_ctx;
 /**
  * Initializes and returns a random number generator testutil handle.
  *
- * @param rv_core_ibex An rv_core_ibex DIF handle.
+ * @param rv_core_ibex An rv_core_ibex DIF handle (only on tops that have one).
  * @return The initialized timeout value.
  */
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
 rand_testutils_rng_t rand_testutils_init(dif_rv_core_ibex_t *rv_core_ibex);
+#else
+rand_testutils_rng_t rand_testutils_init(void);
+#endif
 
 /**
  * Reseeds the PRNG LFSR.

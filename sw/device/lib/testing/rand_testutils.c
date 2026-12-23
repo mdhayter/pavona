@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -9,10 +10,13 @@
 
 #include "sw/device/lib/arch/device.h"
 #include "sw/device/lib/base/memory.h"
-#include "sw/device/lib/dif/dif_rv_core_ibex.h"
 #include "sw/device/lib/runtime/log.h"
-#include "sw/device/lib/testing/rv_core_ibex_testutils.h"
 #include "sw/device/lib/testing/test_framework/check.h"
+
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
+#include "sw/device/lib/dif/dif_rv_core_ibex.h"
+#include "sw/device/lib/testing/rv_core_ibex_testutils.h"
+#endif
 
 /**
  * The polynomial co-efficients used in the 32-bit LFSR implementation.
@@ -21,6 +25,7 @@
  */
 static const uint32_t kLfsrPolynomialCoefficients = 0x80000057;
 
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
 /**
  * The default timeout in usecs for fetching data from the entropy source.
  */
@@ -53,6 +58,15 @@ static inline void reseed_lfsr(void) {
       &rand_testutils_rng_ctx.lfsr));
   rand_testutils_rng_ctx.op_counter = 0;
 }
+#else
+rand_testutils_rng_t rand_testutils_init(void) {
+  return (rand_testutils_rng_t){
+      .lfsr = 0xdeadbeef,  // Arbitrary.
+      .polynomial_coefficients = kLfsrPolynomialCoefficients,
+      .reseed_frequency = UINT32_MAX,
+      .op_counter = 0};
+}
+#endif  // OPENTITAN_HAS_RV_CORE_IBEX
 
 static inline void advance_lfsr(void) {
   bool lsb = rand_testutils_rng_ctx.lfsr & 0x1u;
@@ -67,12 +81,17 @@ static inline void advance_lfsr(void) {
 extern void rand_testutils_reseed(void);
 
 uint32_t rand_testutils_gen32(void) {
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
   if (rand_testutils_rng_ctx.op_counter >=
       rand_testutils_rng_ctx.reseed_frequency) {
     reseed_lfsr();
   } else {
     advance_lfsr();
   }
+#else
+  // No hardware source to reseed from.
+  advance_lfsr();
+#endif
   return rand_testutils_rng_ctx.lfsr;
 }
 
