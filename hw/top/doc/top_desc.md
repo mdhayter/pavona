@@ -54,6 +54,7 @@ The following attributes have a well-defined meaning in the codebase.
 - `ottf_no_nv_storage`: if `True`, the OTTF places no non-volatile scratch or counter regions at the end of its flash slot, for a top whose flash is too small for them. `nv_counter_testutils` is then incompatible with the top.
 - `test_envs`: the top's execution environments by role, as a dictionary from role (for example `sim_dv`, `sim_verilator`, `fpga_test_rom`) to label string, or to a list of label strings for a role the top has more than one environment for (such as two FPGA boards). Tests that ask for a role with `pavona_test_envs()` run in its environments on every top that names one. A top outside this repository gives the labels as `str(Label("//..."))`.
 - `test_pinout`: label string of the top's test pinout `cc_library`, which implements `sw/device/lib/testing/test_pinout.h`: the pads that the test utilities connect (UART, I2C, SPI host, GPIO) on each platform. `//hw/top:test_pinout` selects the active top's.
+- `test_rom_core`: label string of a `cc_library` which implements `sw/device/lib/testing/test_rom/test_rom_core.h`, for a top whose core isn't `rv_core_ibex`: how the test ROM sets up the core and reads the FPGA ID (without the attribute it does neither).
 
 Example for Egret:
 ```py

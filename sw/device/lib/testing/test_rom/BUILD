@@ -3,7 +3,7 @@
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
-load("//hw/top:defs.bzl", "pavona_if_instance", "pavona_if_ip", "pavona_if_top_attr_true", "pavona_require_top", "pavona_select_ips", "pavona_test_envs", "pavona_test_rom_envs")
+load("//hw/top:defs.bzl", "pavona_alias_top_attr", "pavona_if_instance", "pavona_if_ip", "pavona_if_top_attr_true", "pavona_require_top", "pavona_select_ips", "pavona_test_envs", "pavona_test_rom_envs")
 load(
     "//rules/pavona:defs.bzl",
     "PAVONA_CPU",
@@ -224,12 +224,35 @@ alias(
 )
 
 cc_library(
+    name = "test_rom_core_intf",
+    hdrs = ["test_rom_core.h"],
+)
+
+cc_library(
+    name = "test_rom_core_none",
+    srcs = ["test_rom_core_none.c"],
+    deps = [":test_rom_core_intf"],
+)
+
+# The active top's functions for a core other than rv_core_ibex.
+pavona_alias_top_attr(
+    name = "test_rom_core",
+    attr_name = "test_rom_core",
+    default = ":test_rom_core_none",
+    required = False,
+)
+
+cc_library(
     name = "test_rom_lib",
     srcs = [
         "test_rom.c",
         "test_rom_start.S",
     ],
     local_defines = pavona_if_ip(
+        "rv_core_ibex",
+        ["HAS_RV_CORE_IBEX"],
+        [],
+    ) + pavona_if_ip(
         "flash_ctrl",
         ["HAS_FLASH_CTRL"],
         [],
@@ -256,7 +279,6 @@ cc_library(
         ":test_rom_manifest",
         "//hw/top:ast_c_regs",
         "//hw/top:clkmgr_c_regs",
-        "//hw/top:rv_core_ibex_c_regs",
         "//hw/top:sram_ctrl_c_regs",
         "//hw/top:top_lib",
         "//hw/top:top_memory",
@@ -268,7 +290,6 @@ cc_library(
         "//sw/device/lib/dif:clkmgr",
         "//sw/device/lib/dif:gpio",
         "//sw/device/lib/dif:pinmux",
-        "//sw/device/lib/dif:rv_core_ibex",
         "//sw/device/lib/dif:spi_device",
         "//sw/device/lib/dif:uart",
         "//sw/device/lib/runtime:hart",
@@ -281,6 +302,13 @@ cc_library(
         "//sw/device/silicon_creator/lib/base:sec_mmio",
         "//sw/device/silicon_creator/lib/base:static_critical",
     ] + pavona_if_ip(
+        "rv_core_ibex",
+        [
+            "//hw/top:rv_core_ibex_c_regs",
+            "//sw/device/lib/dif:rv_core_ibex",
+        ],
+        [":test_rom_core"],
+    ) + pavona_if_ip(
         "entropy_src",
         ["//hw/top:entropy_src_c_regs"],
         [],
