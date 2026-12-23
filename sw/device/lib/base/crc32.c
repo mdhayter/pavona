@@ -9,7 +9,7 @@
 #include "sw/device/lib/base/macros.h"
 #include "sw/device/lib/base/memory.h"
 
-#ifdef OT_PLATFORM_RV32
+#if defined(OT_PLATFORM_RV32) && defined(HAS_RV_CORE_IBEX)
 /*
  * Ibex contains `crc32` instructions from the unratified `zbr` subset of
  * the bitmanip (`b`) RV32 extension. Support for `zbr` was removed from `clang`
@@ -24,6 +24,8 @@
  * specific zbr instruction.
  *
  * See hw/vendor/lowrisc_ibex/rtl/ibex_decoder.sv for more details.
+ *
+ * On a top with another core, use the portable implementation below.
  */
 OT_WARN_UNUSED_RESULT
 static uint32_t crc32_internal_add8(uint32_t ctx, uint8_t byte) {

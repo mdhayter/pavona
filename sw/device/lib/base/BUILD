@@ -2,6 +2,7 @@
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
+load("//hw/top:defs.bzl", "pavona_if_ip")
 load("//rules:cross_platform.bzl", "dual_cc_device_library_of", "dual_cc_library", "dual_inputs")
 load(
     "//rules/pavona:defs.bzl",
@@ -29,6 +30,12 @@ dual_cc_library(
     hdrs = dual_inputs(
         host = ["mock_crc32.h"],
         shared = ["crc32.h"],
+    ),
+    # Ibex has instructions for this that aren't in a ratified extension.
+    local_defines = pavona_if_ip(
+        "rv_core_ibex",
+        ["HAS_RV_CORE_IBEX"],
+        [],
     ),
     # This library is a dependancy of the ujson library.
     visibility = ["//sw/device/lib/ujson:__pkg__"],
