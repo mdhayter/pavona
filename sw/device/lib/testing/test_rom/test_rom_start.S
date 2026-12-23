@@ -7,7 +7,9 @@
 #include "sw/device/lib/base/multibits_asm.h"
 #include "hw/top/ast_regs.h"
 #include "hw/top/clkmgr_regs.h"
+#ifdef HAS_RV_CORE_IBEX
 #include "hw/top/rv_core_ibex_regs.h"
+#endif
 #include "hw/top/sram_ctrl_regs.h"
 
 #include "hw/top/top_memory.h"
@@ -173,6 +175,7 @@ _start:
   // the initial ePMP RX region at reset, e.g. `kDeviceType` which is in
   // .rodata, or the MMIO.
   // A core without PMP traps on any access to the PMP CSRs.
+#ifdef HAS_RV_CORE_IBEX
 #ifndef RV_CORE_IBEX_PARAM_PMP_PRESENT
 // An undefined macro would read as 0 and skip the setup on a core with PMP.
 #error "RV_CORE_IBEX_PARAM_PMP_PRESENT is undefined: regenerate the top's rv_core_ibex"
@@ -186,6 +189,7 @@ _start:
   csrw pmpcfg1, zero
   csrw pmpcfg2, zero
 #endif
+#endif  // HAS_RV_CORE_IBEX
 
 #ifdef TOP_OTP_CTRL_CORE_BASE_ADDR
 #ifdef AST_INIT_SIZED
