@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -6,26 +7,33 @@
 
 #include "sw/device/lib/base/mmio.h"
 #include "sw/device/lib/dif/dif_aon_timer.h"
-#include "sw/device/lib/dif/dif_rv_core_ibex.h"
 #include "sw/device/lib/runtime/hart.h"
 #include "sw/device/lib/runtime/log.h"
 #include "sw/device/lib/testing/aon_timer_testutils.h"
 #include "sw/device/lib/testing/test_framework/check.h"
 #include "sw/device/lib/testing/test_framework/ottf_main.h"
 
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
+#include "sw/device/lib/dif/dif_rv_core_ibex.h"
+#endif
+
 static_assert(kDtAonTimerCount >= 1,
               "This test requires at least one AON Timer instance");
-static_assert(kDtRvCoreIbexCount >= 1,
-              "This test requires at least one rv_core_ibex instance");
 
 static const dt_aon_timer_t kTestAonTimer = (dt_aon_timer_t)0;
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
+static_assert(kDtRvCoreIbexCount >= 1,
+              "This test requires at least one rv_core_ibex instance");
 static const dt_rv_core_ibex_t kTestRvCoreIbex = (dt_rv_core_ibex_t)0;
+#endif
 
 OTTF_DEFINE_TEST_CONFIG();
 
 static dif_aon_timer_t aon;
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
 static dif_rv_core_ibex_t rv_core_ibex;
 static volatile bool wdog_fired = false;
+#endif
 
 static void aon_timer_test_wakeup_timer(dif_aon_timer_t *aon) {
   // Test the wake-up timer functionality by setting a single cycle counter.
@@ -47,6 +55,7 @@ static void aon_timer_test_wakeup_timer(dif_aon_timer_t *aon) {
       dif_aon_timer_irq_acknowledge(aon, kDifAonTimerIrqWkupTimerExpired));
 }
 
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
 /**
  * OTTF external NMI internal IRQ handler.
  * The ROM configures the watchdog to generates a NMI at bark, so we clean the
@@ -71,6 +80,7 @@ void ottf_external_nmi_handler(void) {
                                                   kDifRvCoreIbexNmiSourceWdog));
   }
 }
+#endif  // OPENTITAN_HAS_RV_CORE_IBEX
 
 static void aon_timer_test_watchdog_timer(dif_aon_timer_t *aon) {
   // Test the watchdog timer functionality by setting a single cycle "bark"
@@ -80,12 +90,17 @@ static void aon_timer_test_watchdog_timer(dif_aon_timer_t *aon) {
       aon_timer_testutils_watchdog_config(aon, 1, UINT32_MAX, false));
   busy_spin_micros(100);
 
+  // Only Ibex has the NMI.
+  bool nmi_enabled = false;
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
   dif_rv_core_ibex_nmi_state_t nmi_state;
   CHECK_DIF_OK(dif_rv_core_ibex_get_nmi_state(&rv_core_ibex, &nmi_state));
+  nmi_enabled = nmi_state.wdog_enabled;
+#endif
 
   // The TestROM does not enable NMI so we need to check that the IRQ was
   // requested.
-  if (!nmi_state.wdog_enabled) {
+  if (!nmi_enabled) {
     // Make sure that the timer has expired.
     bool is_pending;
     CHECK_DIF_OK(dif_aon_timer_irq_is_pending(aon, kDifAonTimerIrqWdogTimerBark,
@@ -96,9 +111,12 @@ static void aon_timer_test_watchdog_timer(dif_aon_timer_t *aon) {
 
     CHECK_DIF_OK(
         dif_aon_timer_irq_acknowledge(aon, kDifAonTimerIrqWdogTimerBark));
-  } else {
+  }
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
+  if (nmi_enabled) {
     CHECK(wdog_fired);
   }
+#endif
 }
 
 bool test_main(void) {
@@ -106,7 +124,9 @@ bool test_main(void) {
 
   // Initialise AON Timer.
   CHECK_DIF_OK(dif_aon_timer_init_from_dt(kTestAonTimer, &aon));
+#ifdef OPENTITAN_HAS_RV_CORE_IBEX
   CHECK_DIF_OK(dif_rv_core_ibex_init_from_dt(kTestRvCoreIbex, &rv_core_ibex));
+#endif
 
   aon_timer_test_wakeup_timer(&aon);
   aon_timer_test_watchdog_timer(&aon);
