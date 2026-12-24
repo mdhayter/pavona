@@ -952,6 +952,14 @@ def find_module_by_name(modules: List[Dict[str, object]],
     return None
 
 
+def find_rv_core(modules: List[Dict[str, object]]) -> Dict[str, object]:
+    """Return the top's processor core block: its one module of type rv_core_*."""
+    cores = [m for m in modules
+             if m.get("template_type", m["type"]).startswith("rv_core_")]
+    assert len(cores) == 1, f"expected one rv_core_* module, found {len(cores)}"
+    return cores[0]
+
+
 def get_addr_space(top: ConfigT, addr_space_name: str) -> ConfigT:
     """Returns the address dict for a given address space name"""
     for addr_space in top['addr_spaces']:

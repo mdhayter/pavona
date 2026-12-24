@@ -50,6 +50,9 @@ plic_info = {}
 default_handler = top.get("default_alert_handler", None)
 
 alert_handlers = [handler["type"] for handler in lib.find_modules(top["module"], "alert_handler")]
+
+# The core block, for the connections made by hand below
+rv_core = lib.find_rv_core(top["module"])["name"]
 %>\
 `include "prim_assert.sv"
 
@@ -383,21 +386,21 @@ module top_${top["name"]} #(
   assign clks_ast_o = ${top['clocks'].hier_paths['top'][:-1]};
   assign rsts_ast_o = ${top['resets'].hier_paths['top'][:-1]};
 
-  // ibex specific assignments
+  // ${rv_core.removeprefix("rv_core_")} specific assignments
   // TODO: This should be further automated in the future.
-  assign rv_core_ibex_irq_timer = intr_rv_timer_timer_expired_hart0_timer0;
-  assign rv_core_ibex_hart_id = '0;
+  assign ${rv_core}_irq_timer = intr_rv_timer_timer_expired_hart0_timer0;
+  assign ${rv_core}_hart_id = '0;
 
   ## Not all top levels have a rom controller.
   ## For those that do not, reference the ROM directly.
 <% num_rom_ctrl = lib.num_rom_ctrl(top["module"]) %>\
 % if num_rom_ctrl == 1:
-  assign rv_core_ibex_boot_addr = ADDR_SPACE_ROM_CTRL__ROM;
+  assign ${rv_core}_boot_addr = ADDR_SPACE_ROM_CTRL__ROM;
 % elif num_rom_ctrl > 1:
-  assign rv_core_ibex_boot_addr = ADDR_SPACE_ROM_CTRL0__ROM;
+  assign ${rv_core}_boot_addr = ADDR_SPACE_ROM_CTRL0__ROM;
 % else:
   ## Not all top levels have
-  assign rv_core_ibex_boot_addr = ADDR_SPACE_ROM;
+  assign ${rv_core}_boot_addr = ADDR_SPACE_ROM;
 % endif
 
 
