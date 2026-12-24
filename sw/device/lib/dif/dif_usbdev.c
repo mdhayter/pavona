@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -502,6 +503,55 @@ dif_result_t dif_usbdev_buffer_return(const dif_usbdev_t *usbdev,
   }
 }
 
+/**
+ * Whether the packet buffer address and the memory are both word-aligned, so
+ * that whole words can be copied between them.
+ */
+static bool buffer_copy_aligned(uint32_t buffer_addr, const uint8_t *mem) {
+  return misalignment32_of(buffer_addr) == 0 &&
+         misalignment32_of((uintptr_t)mem) == 0;
+}
+
+/**
+ * Copies whole words from the packet buffer, four at a time while possible.
+ */
+static void buffer_read_words(const dif_usbdev_t *usbdev, uint32_t buffer_addr,
+                              uint32_t *dst, size_t num_words) {
+  ptrdiff_t offset = (ptrdiff_t)buffer_addr;
+  for (; num_words >= 4; num_words -= 4) {
+    dst[0] = mmio_region_read32(usbdev->base_addr, offset);
+    dst[1] = mmio_region_read32(usbdev->base_addr, offset + 4);
+    dst[2] = mmio_region_read32(usbdev->base_addr, offset + 8);
+    dst[3] = mmio_region_read32(usbdev->base_addr, offset + 12);
+    offset += 16;
+    dst += 4;
+  }
+  for (; num_words > 0; --num_words) {
+    *dst++ = mmio_region_read32(usbdev->base_addr, offset);
+    offset += 4;
+  }
+}
+
+/**
+ * Copies whole words to the packet buffer, four at a time while possible.
+ */
+static void buffer_write_words(const dif_usbdev_t *usbdev, uint32_t buffer_addr,
+                               const uint32_t *src, size_t num_words) {
+  ptrdiff_t offset = (ptrdiff_t)buffer_addr;
+  for (; num_words >= 4; num_words -= 4) {
+    mmio_region_write32(usbdev->base_addr, offset, src[0]);
+    mmio_region_write32(usbdev->base_addr, offset + 4, src[1]);
+    mmio_region_write32(usbdev->base_addr, offset + 8, src[2]);
+    mmio_region_write32(usbdev->base_addr, offset + 12, src[3]);
+    offset += 16;
+    src += 4;
+  }
+  for (; num_words > 0; --num_words) {
+    mmio_region_write32(usbdev->base_addr, offset, *src++);
+    offset += 4;
+  }
+}
+
 dif_result_t dif_usbdev_buffer_read(const dif_usbdev_t *usbdev,
                                     dif_usbdev_buffer_pool_t *buffer_pool,
                                     dif_usbdev_buffer_t *buffer, uint8_t *dst,
@@ -518,8 +568,15 @@ dif_result_t dif_usbdev_buffer_read(const dif_usbdev_t *usbdev,
   }
   // Copy from buffer to dst
   const uint32_t buffer_addr = get_buffer_addr(buffer->id, buffer->offset);
-  mmio_region_memcpy_from_mmio32(usbdev->base_addr, buffer_addr, dst,
-                                 bytes_to_copy);
+  // Whole words directly if everything is aligned, as it usually is: the
+  // generic routine takes several times as long. It does the rest.
+  size_t word_bytes = 0;
+  if (buffer_copy_aligned(buffer_addr, dst)) {
+    word_bytes = bytes_to_copy & ~(size_t)3;
+    buffer_read_words(usbdev, buffer_addr, (uint32_t *)dst, word_bytes / 4);
+  }
+  mmio_region_memcpy_from_mmio32(usbdev->base_addr, buffer_addr + word_bytes,
+                                 dst + word_bytes, bytes_to_copy - word_bytes);
   // Update buffer state
   buffer->offset += bytes_to_copy;
   buffer->remaining_bytes -= bytes_to_copy;
@@ -560,8 +617,15 @@ dif_result_t dif_usbdev_buffer_write(const dif_usbdev_t *usbdev,
 
   // Write bytes to the buffer
   uint32_t buffer_addr = get_buffer_addr(buffer->id, buffer->offset);
-  mmio_region_memcpy_to_mmio32(usbdev->base_addr, buffer_addr, src,
-                               bytes_to_copy);
+  // Whole words directly, as in `dif_usbdev_buffer_read()`.
+  size_t word_bytes = 0;
+  if (buffer_copy_aligned(buffer_addr, src)) {
+    word_bytes = bytes_to_copy & ~(size_t)3;
+    buffer_write_words(usbdev, buffer_addr, (const uint32_t *)src,
+                       word_bytes / 4);
+  }
+  mmio_region_memcpy_to_mmio32(usbdev->base_addr, buffer_addr + word_bytes,
+                               src + word_bytes, bytes_to_copy - word_bytes);
 
   buffer->offset += bytes_to_copy;
   buffer->remaining_bytes -= bytes_to_copy;

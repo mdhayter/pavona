@@ -1,4 +1,5 @@
 // Copyright lowRISC contributors (OpenTitan project).
+// Copyright Mark Hayter.
 // Licensed under the Apache License, Version 2.0, see LICENSE for details.
 // SPDX-License-Identifier: Apache-2.0
 
@@ -816,6 +817,70 @@ TEST_F(UsbdevTest, InPacket) {
   EXPECT_WRITE32(USBDEV_IN_SENT_REG_OFFSET, {{USBDEV_IN_SENT_SENT_5_BIT, 1}});
   EXPECT_DIF_OK(
       dif_usbdev_clear_tx_status(&usbdev_, &buffer_pool, /*endpoint=*/5));
+}
+
+// A packet with a length that isn't a multiple of 4, from and to memory that is
+// and isn't word-aligned.
+TEST_F(UsbdevTest, BufferCopyLengthAndAlignment) {
+  constexpr size_t kLen = 23;
+  constexpr uint8_t kId = 3;
+  const uint32_t kBufferAddr = USBDEV_BUFFER_REG_OFFSET + kId * 64;
+  auto word = [](const uint8_t *p) {
+    uint32_t w;
+    memcpy(&w, p, sizeof(w));
+    return w;
+  };
+
+  for (size_t misalignment = 0; misalignment < 4; ++misalignment) {
+    // Zero after the packet's end, as the last word's other byte is below.
+    alignas(uint32_t) uint8_t packet[kLen + 1] = {0};
+    alignas(uint32_t) uint8_t memory[kLen + 4 + 1];
+    for (size_t i = 0; i < kLen; ++i) {
+      packet[i] = static_cast<uint8_t>(0x51 + 7 * i);
+    }
+
+    // Write: the last word is read first, to keep its other byte.
+    memset(memory, 0xaa, sizeof(memory));
+    memcpy(memory + misalignment, packet, kLen);
+    for (size_t i = 0; i < kLen / 4; ++i) {
+      EXPECT_WRITE32(kBufferAddr + 4 * i, word(packet + 4 * i));
+    }
+    EXPECT_READ32(kBufferAddr + kLen / 4 * 4, 0);
+    EXPECT_WRITE32(kBufferAddr + kLen / 4 * 4, word(packet + kLen / 4 * 4));
+    dif_usbdev_buffer_t buffer = {
+        .id = kId,
+        .offset = 0,
+        .remaining_bytes = 64,
+        .type = kDifUsbdevBufferTypeWrite,
+    };
+    size_t copied;
+    EXPECT_DIF_OK(dif_usbdev_buffer_write(
+        &usbdev_, &buffer, memory + misalignment, kLen, &copied));
+    EXPECT_EQ(copied, kLen);
+    EXPECT_EQ(buffer.offset, kLen);
+
+    // Read: nothing outside the packet changes in memory.
+    memset(memory, 0xaa, sizeof(memory));
+    for (size_t i = 0; i < sizeof(packet) / 4; ++i) {
+      EXPECT_READ32(kBufferAddr + 4 * i, word(packet + 4 * i));
+    }
+    buffer = {
+        .id = kId,
+        .offset = 0,
+        .remaining_bytes = 64,
+        .type = kDifUsbdevBufferTypeRead,
+    };
+    dif_usbdev_buffer_pool_t buffer_pool;
+    EXPECT_DIF_OK(dif_usbdev_buffer_read(&usbdev_, &buffer_pool, &buffer,
+                                         memory + misalignment, kLen, &copied));
+    EXPECT_EQ(copied, kLen);
+    EXPECT_EQ(memcmp(memory + misalignment, packet, kLen), 0);
+    for (size_t i = 0; i < sizeof(memory); ++i) {
+      if (i < misalignment || i >= misalignment + kLen) {
+        EXPECT_EQ(memory[i], 0xaa);
+      }
+    }
+  }
 }
 
 TEST_F(UsbdevTest, DeviceAddresses) {
