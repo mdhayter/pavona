@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -70,6 +71,8 @@ def process_node(node: Node, xbar: Xbar) -> Xbar:
         else:
             new_fifo.clocks.append(node.clocks[0])
             new_fifo.resets.append(node.resets[0])
+
+        new_fifo.cdc_depth = node.cdc_depth
 
         # Async FIFOs copy the address spaces from the outer node.
         new_fifo.addr_spaces = node.addr_spaces

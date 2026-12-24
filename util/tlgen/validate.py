@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 import logging as log
@@ -8,7 +9,7 @@ from basegen.validate import XBAR_VALIDATOR, all_validation_errors
 from basegen.lib import cast_hjson_values
 
 from .item import Node, Host, Device, AsyncFifo, Socket1N, SocketM1
-from .lib import simplify_addr
+from .lib import is_pow2, simplify_addr
 from .xbar import Xbar
 
 
@@ -205,6 +206,14 @@ def validate(obj: Dict[Any, Any]) -> Optional[Xbar]:
             node.pipeline = nodeobj.get("pipeline", False)
             node.req_fifo_pass = nodeobj.get("req_fifo_pass", False)
             node.rsp_fifo_pass = nodeobj.get("rsp_fifo_pass", False)
+
+        if "cdc_depth" in nodeobj:
+            node.cdc_depth = int(nodeobj["cdc_depth"])
+            if node.cdc_depth < 1 or not is_pow2(node.cdc_depth):
+                raise SystemExit(f"{node.name}: cdc_depth must be a power of two")
+            if clock == xbar.clock:
+                raise SystemExit(f"{node.name}: cdc_depth needs a node that is "
+                                 "not on the crossbar's clock")
 
         xbar.nodes.append(node)
 

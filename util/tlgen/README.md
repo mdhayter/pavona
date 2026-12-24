@@ -94,6 +94,7 @@ If not specified, it is assumed to be in main clock domain.
 - <a id="properties/pipeline"></a>**`pipeline`** *(boolean)*: If true, pipeline is added in front of the port.
 - <a id="properties/req_fifo_pass"></a>**`req_fifo_pass`** *(boolean)*: If true, pipeline fifo has passthrough behavior on req.
 - <a id="properties/rsp_fifo_pass"></a>**`rsp_fifo_pass`** *(boolean)*: If true, pipeline fifo has passthrough behavior on rsp.
+- <a id="properties/cdc_depth"></a>**`cdc_depth`** *(integer)*: Depth of the asynchronous FIFOs to a node that is not on the crossbar's clock, a power of two. Default 1, which allows one access per round trip.
 - <a id="properties/inst_type"></a>**`inst_type`** *(string)*: Instance type.
 - <a id="properties/xbar"></a>**`xbar`** *(boolean)*: If true, the node is connected to another Xbar.
 - <a id="properties/addr_range"></a>**`addr_range`** *(array)*
