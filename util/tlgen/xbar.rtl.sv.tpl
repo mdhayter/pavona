@@ -195,8 +195,13 @@ ${"end" if loop.last else ""}
 %>\
     ${prefix}
     % for i in range(num_range):
-      % if checkBaseSizeOverlap(start_addr, size_bytes) or not lib.is_pow2(size_bytes):
-      ((${addr_sig} < (${name_space}[${i}] + ${name_size}[${i}])) &&
+<%
+  range_start, range_end = leaf.addr_ranges[asid][i]
+  range_size = range_end - range_start + 1
+%>\
+      % if checkBaseSizeOverlap(range_start, range_size) or not lib.is_pow2(range_size):
+      ## The package has no sizes for a device with several ranges: its masks are size - 1.
+      ((${addr_sig} <= (${name_space}[${i}] + ${name_mask}[${i}])) &&
        (${addr_sig} >= ${name_space}[${i}]))${" ||" if not loop.last else ""}
       % else:
       ((${addr_sig} & ~(${name_mask}[${i}])) == ${name_space}[${i}])${" ||" if not loop.last else ""}
