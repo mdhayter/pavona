@@ -1,4 +1,5 @@
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -57,6 +58,10 @@ class Node:
     # through if the FIFO is currently empty
     req_fifo_pass = True
     rsp_fifo_pass = True
+
+    # Depth of the asynchronous FIFOs to this node, if its clock is not the
+    # crossbar's
+    cdc_depth = 1
 
     def __init__(self,
                  name: str,
