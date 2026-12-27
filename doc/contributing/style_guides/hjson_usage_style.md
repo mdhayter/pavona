@@ -15,6 +15,7 @@ As with all style guides the intention is to:
 *   promote best practices
 *   increase code sharing and re-use
 
+[`util/lint_hjson_style.py`](../../../util/lint_hjson_style.py) checks files against parts of this guide.
 
 ### Terminology Conventions
 

@@ -1,5 +1,6 @@
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -56,6 +57,16 @@ py_test(
         "rom_chip_info_test.py",
     ],
     deps = [":version_file"],
+)
+
+py_test(
+    name = "lint_hjson_style_test",
+    size = "small",
+    srcs = [
+        "lint_hjson_style.py",
+        "lint_hjson_style_test.py",
+    ],
+    imports = ["."],
 )
 
 py_binary(
