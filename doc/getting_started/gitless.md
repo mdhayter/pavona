@@ -44,7 +44,7 @@ Using the gitless repo does not have the same capabilities.
 
 Many of the scripts in the `ci/scripts` directory use git in order to limit their linting/file checking scope.
 They cannot be used in the gitless package, as they will error out.
-These files include (under `ci/scripts`): [`python-lint.sh`](../../ci/scripts/python-lint.sh), [`include-guard.sh`](../../ci/scripts/include-guard.sh), [`whitespace.sh`](../../ci/scripts/whitespace.sh), [`check-licence-headers.sh`](../../ci/scripts/whitespace.sh), [`lint-commits.sh`](../../ci/scripts/lint-commits.sh).
+These files include (under `ci/scripts`): [`python-lint.sh`](../../ci/scripts/python-lint.sh), [`include-guard.sh`](../../ci/scripts/include-guard.sh), [`whitespace.sh`](../../ci/scripts/whitespace.sh), [`hjson-style.sh`](../../ci/scripts/hjson-style.sh), [`check-licence-headers.sh`](../../ci/scripts/whitespace.sh), [`lint-commits.sh`](../../ci/scripts/lint-commits.sh).
 Other similarly constrained files include: [`util/lint_commits.py`](../../util/lint_commits.py), [`util/diff_generated_util_output.py`](../../util/diff_generated_util_output.py).
 
 A similar git functionality that simply cannot be replicated in the gitless release is git bisect, which traverses git history.

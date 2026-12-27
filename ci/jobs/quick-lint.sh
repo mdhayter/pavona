@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Copyright lowRISC contributors (OpenTitan project).
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -89,6 +90,10 @@ section_end
 
 section "Trailing whitespace"
 ci/scripts/whitespace.sh "$tgt_branch"
+section_end
+
+section "Hjson style (warnings only)"
+ci/scripts/hjson-style.sh "$tgt_branch"
 section_end
 
 section "Broken links"
