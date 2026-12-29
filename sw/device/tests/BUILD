@@ -3389,6 +3389,11 @@ pavona_test(
     name = "pmp_smoketest_napot",
     srcs = ["pmp_smoketest_napot.c"],
     exec_env = dicts.add(
+        # Needs a core with PMP.
+        pavona_test_envs([
+            "fpga_test_rom",
+            "sim_verilator",
+        ]),
         EGRET_TEST_ENVS,
         EGRET_SILICON_OWNER_ROM_EXT_ENVS,
         DRAGONFLY_TEST_ENVS,
@@ -3407,6 +3412,11 @@ pavona_test(
     name = "pmp_smoketest_tor",
     srcs = ["pmp_smoketest_tor.c"],
     exec_env = dicts.add(
+        # Needs a core with PMP.
+        pavona_test_envs([
+            "fpga_test_rom",
+            "sim_verilator",
+        ]),
         EGRET_TEST_ENVS,
         EGRET_SILICON_OWNER_ROM_EXT_ENVS,
         DRAGONFLY_TEST_ENVS,
