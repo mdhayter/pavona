@@ -272,6 +272,10 @@ cc_library(
         "ast_init_sized",
         ["AST_INIT_SIZED"],
         [],
+    ) + pavona_if_top_attr_true(
+        "core_has_pmp",
+        ["HAS_CORE_PMP"],
+        [],
     ),
     target_compatible_with = [PAVONA_CPU],
     deps = [
