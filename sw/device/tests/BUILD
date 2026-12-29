@@ -1,5 +1,6 @@
 # Copyright lowRISC contributors (OpenTitan project).
 # Copyright zeroRISC Inc.
+# Copyright Mark Hayter.
 # Licensed under the Apache License, Version 2.0, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0
 
@@ -5976,6 +5977,32 @@ pavona_test(
     ),
     deps = [
         "//sw/device/lib/runtime:hart",
+        "//sw/device/lib/testing/test_framework:ottf_main",
+    ],
+)
+
+pavona_test(
+    name = "rv_core_ibex_zcmp_irq_test",
+    srcs = [
+        "rv_core_ibex_zcmp_irq_test.S",
+        "rv_core_ibex_zcmp_irq_test.c",
+    ],
+    # Not on silicon: chips made before the fix in Ibex can't pass.
+    exec_env = dicts.add(
+        EGRET_TEST_ENVS,
+        DRAGONFLY_TEST_ENVS,
+    ),
+    # About 15 minutes for Dragonfly.
+    verilator = verilator_params(timeout = "eternal"),
+    deps = [
+        "//hw/top:rv_timer_c_regs",
+        "//hw/top/dt",
+        "//sw/device/lib/base:csr",
+        "//sw/device/lib/base:macros",
+        "//sw/device/lib/base:memory",
+        "//sw/device/lib/dif:rv_timer",
+        "//sw/device/lib/runtime:log",
+        "//sw/device/lib/testing/test_framework:check",
         "//sw/device/lib/testing/test_framework:ottf_main",
     ],
 )
