@@ -1,0 +1,75 @@
+From f6bef81f62cedfcc960d83cb2d93fa92492aae70 Mon Sep 17 00:00:00 2001
+From: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+Date: Fri, 23 Oct 2026 07:57:50 -0700
+Subject: [PATCH] [rtl] Clear the Zcmp expansion tag on a trap
+
+The controller uses the ID expansion tag to block debug entry during a
+Zcmp sequence. A trap resets the expander but leaves the tag stale.
+Step entry and halt requests then wait for the first handler instruction
+to finish. A trigger on that instruction can be missed. An NMI can also
+be delayed.
+
+Clear the tag whenever the expander is flushed, and assert that it is
+clear in the next cycle. Also reset it in every configuration, because
+the controller reads it while ID is empty.
+
+Signed-off-by: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+(cherry picked from commit 070fb7415c56a595d6c022f07dd93dcc25281196)
+[Pavona: without the CHERIoT registers next to it]
+---
+ ibex_if_stage.sv | 18 +++++++++++++++---
+ 1 file changed, 15 insertions(+), 3 deletions(-)
+
+diff --git a/ibex_if_stage.sv b/ibex_if_stage.sv
+index dc41342c..5c66bc99 100644
+--- a/ibex_if_stage.sv
++++ b/ibex_if_stage.sv
+@@ -567,7 +567,6 @@ module ibex_if_stage import ibex_pkg::*; #(
+         instr_fetch_err_plus2_o  <= '0;
+         instr_rdata_c_id_o       <= '0;
+         instr_is_compressed_id_o <= '0;
+-        instr_gets_expanded_id_o <= INSTR_NOT_EXPANDED;
+         instr_expanded_id_o      <= '0;
+         illegal_c_insn_id_o      <= '0;
+         pc_id_o                  <= '0;
+@@ -579,7 +578,6 @@ module ibex_if_stage import ibex_pkg::*; #(
+         instr_fetch_err_plus2_o  <= if_instr_err_plus2;
+         instr_rdata_c_id_o       <= if_instr_rdata[15:0];
+         instr_is_compressed_id_o <= instr_is_compressed_out;
+-        instr_gets_expanded_id_o <= instr_gets_expanded_out;
+         instr_expanded_id_o      <= if_instr_rdata[15:0];
+         illegal_c_insn_id_o      <= illegal_c_instr_out;
+         pc_id_o                  <= pc_if_o;
+@@ -595,7 +593,6 @@ module ibex_if_stage import ibex_pkg::*; #(
+         instr_fetch_err_plus2_o  <= if_instr_err_plus2;
+         instr_rdata_c_id_o       <= if_instr_rdata[15:0];
+         instr_is_compressed_id_o <= instr_is_compressed_out;
+-        instr_gets_expanded_id_o <= instr_gets_expanded_out;
+         instr_expanded_id_o      <= if_instr_rdata[15:0];
+         illegal_c_insn_id_o      <= illegal_c_instr_out;
+         pc_id_o                  <= pc_if_o;
+@@ -603,6 +600,21 @@ module ibex_if_stage import ibex_pkg::*; #(
+     end
+   end
+ 
++  // Reset this tag because the controller reads it while ID is empty. Clear it whenever the
++  // expander is flushed.
++  always_ff @(posedge clk_i or negedge rst_ni) begin
++    if (!rst_ni) begin
++      instr_gets_expanded_id_o <= INSTR_NOT_EXPANDED;
++    end else if (flush_expanded) begin
++      instr_gets_expanded_id_o <= INSTR_NOT_EXPANDED;
++    end else if (if_id_pipe_reg_we) begin
++      instr_gets_expanded_id_o <= instr_gets_expanded_out;
++    end
++  end
++
++  `ASSERT(ExpandedTagClearedOnFlush,
++          flush_expanded |=> instr_gets_expanded_id_o == INSTR_NOT_EXPANDED)
++
+   // Check for expected increments of the PC when security hardening enabled
+   if (PCIncrCheck) begin : g_secure_pc
+     // SEC_CM: PC.CTRL_FLOW.CONSISTENCY
+-- 
+2.53.0
+

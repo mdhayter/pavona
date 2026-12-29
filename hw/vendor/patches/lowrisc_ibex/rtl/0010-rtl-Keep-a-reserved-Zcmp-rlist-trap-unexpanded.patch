@@ -1,0 +1,60 @@
+From aa620baf79e6550267aa0e95c3e70880b2b1fbcb Mon Sep 17 00:00:00 2001
+From: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+Date: Sat, 5 Sep 2026 14:41:50 -0700
+Subject: [PATCH] [rtl] Keep a reserved Zcmp rlist trap unexpanded
+
+cm.push, cm.pop, cm.popret and cm.popretz with rlist 0-3 raise
+illegal_instr_o but stay marked as expanded. So the RVFI trap row shows
+the 32-bit uop instead of the fetched 16-bit encoding, and the
+controller treats the trap as part of an atomic Zcmp sequence, holding
+off debug requests, single step and triggers around it. mcause and
+mtval were already right.
+
+Mark these paths INSTR_NOT_EXPANDED. IbexIllegalInstrNotExpanded checks
+that no illegal instruction from the compressed decoder is marked as
+expanded.
+
+Signed-off-by: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+(cherry picked from commit a3ab21a80b714a4d7fb49958c72b9b1b965a6ef7)
+---
+ ibex_compressed_decoder.sv | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/ibex_compressed_decoder.sv b/ibex_compressed_decoder.sv
+index 7b6282b0..42e2f79c 100644
+--- a/ibex_compressed_decoder.sv
++++ b/ibex_compressed_decoder.sv
+@@ -564,8 +564,9 @@ module ibex_compressed_decoder #(
+                       // the list. Then work our way down by decrementing `rlist` each cycle.
+                       instr_o = cm_push_store_reg(.rlist(cm_rlist_d), .sp_offset(5'd1));
+                       if (cm_rlist_d <= 5'd3) begin
+-                        // Reserved --> illegal instruction.
++                        // Reserved --> illegal instruction, not expanded.
+                         illegal_instr_o = 1'b1;
++                        gets_expanded   = INSTR_NOT_EXPANDED;
+                       end else if (cm_rlist_d == 5'd4) begin
+                         // Only `ra` has to be stored, which is done in this cycle.  Proceed by
+                         // decrementing SP.
+@@ -632,8 +633,9 @@ module ibex_compressed_decoder #(
+                       // the list. Then work our way down by decrementing `rlist` each cycle.
+                       instr_o = cm_pop_load_reg(.rlist(cm_rlist_d), .sp_offset(cm_sp_offset_d));
+                       if (cm_rlist_d <= 5'd3) begin
+-                        // Reserved --> illegal instruction.
++                        // Reserved --> illegal instruction, not expanded.
+                         illegal_instr_o = 1'b1;
++                        gets_expanded   = INSTR_NOT_EXPANDED;
+                       end else if (cm_rlist_d == 5'd4) begin
+                         // Only `ra` has to be loaded, which is done in this cycle.  Proceed by
+                         // incrementing SP.
+@@ -858,5 +860,8 @@ module ibex_compressed_decoder #(
+   `ASSERT(IbexC2Known1, (valid_i && (instr_i[1:0] == 2'b10)) |->
+       !$isunknown(instr_i[15:13]))
+   `ASSERT(IbexPushPopFSMStable, !valid_i |-> cm_state_d == cm_state_q)
++  // An illegal instruction is never expanded.
++  `ASSERT(IbexIllegalInstrNotExpanded, (valid_i && illegal_instr_o) |->
++      (gets_expanded == INSTR_NOT_EXPANDED))
+ 
+ endmodule
+-- 
+2.53.0
+

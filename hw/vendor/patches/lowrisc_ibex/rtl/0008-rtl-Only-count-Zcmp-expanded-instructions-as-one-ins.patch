@@ -1,0 +1,29 @@
+From 3b54999eded3766ad5038e10376bd7f017319814 Mon Sep 17 00:00:00 2001
+From: Samuel Riedel <sriedel@lowrisc.org>
+Date: Thu, 19 Mar 2026 16:11:10 +0100
+Subject: [PATCH] [rtl] Only count Zcmp expanded instructions as one
+ instruction
+
+(cherry picked from commit 8ed87e07e3331561bce93af1568d9b376948e701)
+[Pavona: without the exclusion of writes to minstret, a later upstream change]
+---
+ ibex_id_stage.sv | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/ibex_id_stage.sv b/ibex_id_stage.sv
+index ddeba4c5..8b0f98f7 100644
+--- a/ibex_id_stage.sv
++++ b/ibex_id_stage.sv
+@@ -1080,7 +1080,8 @@ module ibex_id_stage #(
+   // Signal which instructions to count as retired in minstret, all traps along with ebrk and
+   // ecall instructions are not counted.
+   assign instr_perf_count_id_o = ~ebrk_insn & ~ecall_insn_dec & ~illegal_insn_dec &
+-      ~illegal_csr_insn_i & ~instr_fetch_err_i;
++      ~illegal_csr_insn_i & ~instr_fetch_err_i &
++      !(instr_gets_expanded_i inside {INSTR_EXPANDED, INSTR_EXPANDED_COMMIT});
+ 
+   // An instruction is ready to move to the writeback stage (or retire if there is no writeback
+   // stage)
+-- 
+2.53.0
+

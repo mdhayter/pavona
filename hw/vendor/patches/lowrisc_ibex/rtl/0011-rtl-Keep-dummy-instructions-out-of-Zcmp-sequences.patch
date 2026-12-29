@@ -1,0 +1,127 @@
+From 5f12de8b3646fb9e683b75149a61bb35d1a497e8 Mon Sep 17 00:00:00 2001
+From: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+Date: Wed, 14 Oct 2026 09:50:56 -0700
+Subject: [PATCH] [rtl] Keep dummy instructions out of Zcmp sequences
+
+A dummy inserted during a Zcmp expansion takes the current micro-op's
+slot, and the expander drops that micro-op. The dummy also reaches ID
+as a plain instruction, so debug entry or an interrupt can split the
+sequence, and the restart repeats cm.popret's sp update.
+
+Hold insertion off while the next instruction is a Zcmp micro-op, and
+freeze the dummy counter meanwhile. Assertions check that debug entry
+and interrupts never split a sequence where the controller defers them.
+
+Signed-off-by: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+(cherry picked from commit 26ce45b1c12a942240bfd1124992cc31f4eb2820)
+---
+ ibex_dummy_instr.sv |  8 +++++---
+ ibex_if_stage.sv    | 39 +++++++++++++++++++++++++++++++++++++++
+ 2 files changed, 44 insertions(+), 3 deletions(-)
+
+diff --git a/ibex_dummy_instr.sv b/ibex_dummy_instr.sv
+index 8951eb19..2dedc38b 100644
+--- a/ibex_dummy_instr.sv
++++ b/ibex_dummy_instr.sv
+@@ -26,6 +26,7 @@ module ibex_dummy_instr import ibex_pkg::*; #(
+   // Interface to IF stage
+   input  logic        fetch_valid_i,
+   input  logic        id_in_ready_i,
++  input  logic        insert_hold_i,
+   output logic        insert_dummy_instr_o,
+   output logic [31:0] dummy_instr_data_o
+ );
+@@ -99,8 +100,8 @@ module ibex_dummy_instr import ibex_pkg::*; #(
+   // Clear the counter every time a new instruction is inserted
+   assign dummy_cnt_d         = insert_dummy_instr ? '0 : dummy_cnt_incr;
+   // Increment the counter for each executed instruction while dummy instructions are
+-  // enabled.
+-  assign dummy_cnt_en        = dummy_instr_en_i & id_in_ready_i &
++  // enabled. Freeze it while insertion is held, so a held dummy is delayed rather than skipped.
++  assign dummy_cnt_en        = dummy_instr_en_i & id_in_ready_i & ~insert_hold_i &
+                                (fetch_valid_i | insert_dummy_instr);
+ 
+   always_ff @(posedge clk_i or negedge rst_ni) begin
+@@ -112,7 +113,8 @@ module ibex_dummy_instr import ibex_pkg::*; #(
+   end
+ 
+   // Insert a dummy instruction each time the counter hits the threshold
+-  assign insert_dummy_instr = dummy_instr_en_i & (dummy_cnt_q == dummy_cnt_threshold);
++  assign insert_dummy_instr = dummy_instr_en_i & ~insert_hold_i &
++                              (dummy_cnt_q == dummy_cnt_threshold);
+ 
+   // Encode instruction
+   always_comb begin
+diff --git a/ibex_if_stage.sv b/ibex_if_stage.sv
+index a96b8195..dc41342c 100644
+--- a/ibex_if_stage.sv
++++ b/ibex_if_stage.sv
+@@ -433,12 +433,28 @@ module ibex_if_stage import ibex_pkg::*; #(
+     .illegal_instr_o(illegal_c_insn)
+   );
+ 
++  // Debug entry must not split a Zcmp sequence, nor an interrupt its committing micro-ops: the
++  // handler returns to the start of the instruction.
++  `ASSERT(NoDebugEntryInZcmpSequence,
++          pc_set_i && (pc_mux_i == PC_EXC) && (exc_pc_mux_i == EXC_PC_DBD)
++          |-> compressed_decoder_i.cm_state_q == compressed_decoder_i.CmIdle)
++  `ASSERT(NoIrqInZcmpCommit,
++          pc_set_i && (pc_mux_i == PC_EXC) && (exc_pc_mux_i == EXC_PC_IRQ)
++          |-> !(compressed_decoder_i.cm_state_q inside {compressed_decoder_i.CmPopZeroA0,
++                                                        compressed_decoder_i.CmPopRetRa,
++                                                        compressed_decoder_i.CmMvSecondReg}))
++
+   // Dummy instruction insertion
+   if (DummyInstructions) begin : gen_dummy_instr
+     // SEC_CM: CTRL_FLOW.UNPREDICTABLE
+     logic        insert_dummy_instr;
++    logic        dummy_instr_hold;
+     logic [31:0] dummy_instr_data;
+ 
++    // Hold dummies back while the next instruction is a Zcmp micro-op. The controller sees a dummy
++    // as a separate instruction, so one inside a sequence would let debug entry or an interrupt in.
++    assign dummy_instr_hold = instr_gets_expanded != INSTR_NOT_EXPANDED;
++
+     ibex_dummy_instr #(
+       .RndCnstLfsrSeed (RndCnstLfsrSeed),
+       .RndCnstLfsrPerm (RndCnstLfsrPerm)
+@@ -451,6 +467,7 @@ module ibex_if_stage import ibex_pkg::*; #(
+       .dummy_instr_seed_i   (dummy_instr_seed_i),
+       .fetch_valid_i        (fetch_valid),
+       .id_in_ready_i        (id_in_ready_i),
++      .insert_hold_i        (dummy_instr_hold),
+       .insert_dummy_instr_o (insert_dummy_instr),
+       .dummy_instr_data_o   (dummy_instr_data)
+     );
+@@ -467,6 +484,28 @@ module ibex_if_stage import ibex_pkg::*; #(
+     // PC of the dummy instruction will match whatever is next from the prefetch buffer.
+     assign stall_dummy_instr = insert_dummy_instr;
+ 
++    `ASSERT(NoDummyInZcmpSequence,
++            insert_dummy_instr |-> (instr_gets_expanded == INSTR_NOT_EXPANDED) &&
++                                   (compressed_decoder_i.cm_state_q == compressed_decoder_i.CmIdle))
++
++`ifdef INC_ASSERT
++    // A dummy was due, and held back, before each kind of Zcmp micro-op.
++    logic       dummy_held;
++    logic [2:0] cm_state;
++    assign dummy_held = dummy_instr_hold & dummy_instr_en_i &
++                        (dummy_instr_i.dummy_cnt_q == dummy_instr_i.dummy_cnt_threshold);
++    assign cm_state   = compressed_decoder_i.cm_state_q;
++
++    `COVER(DummyHeldCmIdle_C,         dummy_held && cm_state == compressed_decoder_i.CmIdle)
++    `COVER(DummyHeldCmPushStoreReg_C, dummy_held && cm_state == compressed_decoder_i.CmPushStoreReg)
++    `COVER(DummyHeldCmPushDecrSp_C,   dummy_held && cm_state == compressed_decoder_i.CmPushDecrSp)
++    `COVER(DummyHeldCmPopLoadReg_C,   dummy_held && cm_state == compressed_decoder_i.CmPopLoadReg)
++    `COVER(DummyHeldCmPopIncrSp_C,    dummy_held && cm_state == compressed_decoder_i.CmPopIncrSp)
++    `COVER(DummyHeldCmPopZeroA0_C,    dummy_held && cm_state == compressed_decoder_i.CmPopZeroA0)
++    `COVER(DummyHeldCmPopRetRa_C,     dummy_held && cm_state == compressed_decoder_i.CmPopRetRa)
++    `COVER(DummyHeldCmMvSecondReg_C,  dummy_held && cm_state == compressed_decoder_i.CmMvSecondReg)
++`endif
++
+     // Register the dummy instruction indication into the ID stage
+     always_ff @(posedge clk_i or negedge rst_ni) begin
+       if (!rst_ni) begin
+-- 
+2.53.0
+

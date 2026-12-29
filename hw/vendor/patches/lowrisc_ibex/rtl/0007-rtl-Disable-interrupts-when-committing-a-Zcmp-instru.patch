@@ -1,0 +1,189 @@
+From c38e47246f3948cf2b9f65296f9afe4003aebf47 Mon Sep 17 00:00:00 2001
+From: Samuel Riedel <sriedel@lowrisc.org>
+Date: Thu, 19 Mar 2026 16:10:30 +0100
+Subject: [PATCH] [rtl] Disable interrupts when committing a Zcmp instruction
+ sequence
+
+Bug reported by "Xingzhi Zhang" (https://github.com/zxz2004626)
+(cherry picked from commit 956ded3e9c69a1c9fccbe188006d1cebc785d5b1)
+---
+ ibex_compressed_decoder.sv |  8 ++++++++
+ ibex_controller.sv         | 12 +++++++++---
+ ibex_core.sv               |  1 +
+ ibex_id_stage.sv           |  2 ++
+ ibex_if_stage.sv           | 11 +++++++----
+ ibex_pkg.sv                |  5 +++--
+ 6 files changed, 30 insertions(+), 9 deletions(-)
+
+diff --git a/ibex_compressed_decoder.sv b/ibex_compressed_decoder.sv
+index 8ae2e02a..a886aa21 100644
+--- a/ibex_compressed_decoder.sv
++++ b/ibex_compressed_decoder.sv
+@@ -671,6 +671,8 @@ module ibex_compressed_decoder #(
+                       instr_o = cm_sp_addi(.rlist(instr_i[7:4]),
+                                           .spimm(instr_i[3:2]),
+                                           .decr(1'b0));
++                      // Ensure the SP adjustment commits atomically with the subsequent micro-ops.
++                      gets_expanded = INSTR_EXPANDED_COMMIT;
+                       if (id_in_ready_i) begin
+                         unique case (instr_i[12:8])
+                           5'b11100: cm_state_d = CmPopZeroA0; // cm.popretz
+@@ -685,6 +687,8 @@ module ibex_compressed_decoder #(
+                     end
+                     CmPopZeroA0: begin
+                       instr_o = cm_zero_a0();
++                      // Ensure the `ret` after is executed atomically with this one.
++                      gets_expanded = INSTR_EXPANDED_COMMIT;
+                       if (id_in_ready_i) begin
+                         cm_state_d = CmPopRetRa;
+                       end
+@@ -713,6 +717,8 @@ module ibex_compressed_decoder #(
+                           // No cm.mvsa01 instruction is active yet; start a new one.
+                           // Move a0 to register indicated by r1s'.
+                           instr_o = cm_mvsa01(.a01(1'b0), .rs(instr_i[9:7]));
++                          // Ensure the second move happens atomically with this one.
++                          gets_expanded = INSTR_EXPANDED_COMMIT;
+                           if (valid_i && id_in_ready_i) begin
+                             cm_state_d = CmMvSecondReg;
+                           end
+@@ -739,6 +745,8 @@ module ibex_compressed_decoder #(
+                           // No cm.mva01s instruction is active yet; start a new one.
+                           // Move register indicated by r1s' into a0.
+                           instr_o = cm_mva01s(.rs(instr_i[9:7]), .a01(1'b0));
++                          // Ensure the second move happens atomically with this one.
++                          gets_expanded = INSTR_EXPANDED_COMMIT;
+                           if (valid_i && id_in_ready_i) begin
+                             cm_state_d = CmMvSecondReg;
+                           end
+diff --git a/ibex_controller.sv b/ibex_controller.sv
+index 1803c44d..f619d20b 100644
+--- a/ibex_controller.sv
++++ b/ibex_controller.sv
+@@ -34,6 +34,7 @@ module ibex_controller #(
+   input  logic [31:0]           instr_i,                 // uncompressed instr data for mtval
+   input  logic [15:0]           instr_compressed_i,      // instr compressed data for mtval
+   input  logic                  instr_is_compressed_i,   // instr is compressed
++  input  ibex_pkg::instr_exp_e  instr_gets_expanded_i,   // instr expansion state
+   input  logic                  instr_bp_taken_i,        // instr was predicted taken branch
+   input  logic                  instr_fetch_err_i,       // instr has error
+   input  logic                  instr_fetch_err_plus2_i, // instr error is x32
+@@ -389,8 +390,11 @@ module ibex_controller #(
+   // interrupt. `trigger_match_i` is not a priority entry into debug mode as it must be ignored
+   // where control flow changes such that the instruction causing the trigger is no longer being
+   // executed.
+-  assign enter_debug_mode_prio_d = (debug_req_i | do_single_step_d) & ~debug_mode_q;
+-  assign enter_debug_mode = enter_debug_mode_prio_d | (trigger_match_i & ~debug_mode_q);
++  // We don't interrupt expanded Zcmp sequences with debug mode entry.
++  assign enter_debug_mode_prio_d = (debug_req_i | do_single_step_d) & ~debug_mode_q &
++      !(instr_gets_expanded_i inside {INSTR_EXPANDED, INSTR_EXPANDED_COMMIT});
++  assign enter_debug_mode = enter_debug_mode_prio_d | (trigger_match_i & ~debug_mode_q) &
++      !(instr_gets_expanded_i inside {INSTR_EXPANDED, INSTR_EXPANDED_COMMIT});
+ 
+   // Set when an ebreak should enter debug mode rather than jump to exception
+   // handler
+@@ -410,8 +414,10 @@ module ibex_controller #(
+   // - while in NMI mode (nested NMIs are not supported, NMI has highest priority and
+   //   cannot be interrupted by regular interrupts),
+   // - while single stepping.
++  // - while the atomic committing instructions of a Zcmp sequence.
+   assign handle_irq = ~debug_mode_q & ~debug_single_step_i & ~nmi_mode_q &
+-      (irq_nm | (irq_pending_i & irq_enabled));
++      (irq_nm | (irq_pending_i & irq_enabled)) &
++      !(instr_gets_expanded_i == INSTR_EXPANDED_COMMIT);
+ 
+   // generate ID of fast interrupts, highest priority to lowest ID
+   always_comb begin : gen_mfip_id
+diff --git a/ibex_core.sv b/ibex_core.sv
+index 79eef697..a1767ae1 100644
+--- a/ibex_core.sv
++++ b/ibex_core.sv
+@@ -576,6 +576,7 @@ module ibex_core import ibex_pkg::*; #(
+     .instr_rdata_alu_i    (instr_rdata_alu_id),
+     .instr_rdata_c_i      (instr_rdata_c_id),
+     .instr_is_compressed_i(instr_is_compressed_id),
++    .instr_gets_expanded_i(instr_gets_expanded_id),
+     .instr_bp_taken_i     (instr_bp_taken_id),
+ 
+     // Jumps and branches
+diff --git a/ibex_id_stage.sv b/ibex_id_stage.sv
+index 81fe1925..ddeba4c5 100644
+--- a/ibex_id_stage.sv
++++ b/ibex_id_stage.sv
+@@ -39,6 +39,7 @@ module ibex_id_stage #(
+   input  logic [31:0]               instr_rdata_alu_i,     // from IF-ID pipeline registers
+   input  logic [15:0]               instr_rdata_c_i,       // from IF-ID pipeline registers
+   input  logic                      instr_is_compressed_i,
++  input  ibex_pkg::instr_exp_e      instr_gets_expanded_i,
+   input  logic                      instr_bp_taken_i,
+   output logic                      instr_req_o,
+   output logic                      instr_first_cycle_id_o,
+@@ -567,6 +568,7 @@ module ibex_id_stage #(
+     .instr_i                (instr_rdata_i),
+     .instr_compressed_i     (instr_rdata_c_i),
+     .instr_is_compressed_i  (instr_is_compressed_i),
++    .instr_gets_expanded_i  (instr_gets_expanded_i),
+     .instr_bp_taken_i       (instr_bp_taken_i),
+     .instr_fetch_err_i      (instr_fetch_err_i),
+     .instr_fetch_err_plus2_i(instr_fetch_err_plus2_i),
+diff --git a/ibex_if_stage.sv b/ibex_if_stage.sv
+index dcc3fdeb..a96b8195 100644
+--- a/ibex_if_stage.sv
++++ b/ibex_if_stage.sv
+@@ -574,7 +574,8 @@ module ibex_if_stage import ibex_pkg::*; #(
+     // request, all of which will set branch_req. Also do not check after reset or for dummy
+     // instructions.
+     assign prev_instr_seq_d = (prev_instr_seq_q | instr_new_id_d) &
+-        ~branch_req & ~if_instr_err & ~stall_dummy_instr & !(instr_gets_expanded == INSTR_EXPANDED);
++        ~branch_req & ~if_instr_err & ~stall_dummy_instr &
++        !(instr_gets_expanded inside {INSTR_EXPANDED, INSTR_EXPANDED_COMMIT});
+ 
+     always_ff @(posedge clk_i or negedge rst_ni) begin
+       if (!rst_ni) begin
+@@ -637,7 +638,8 @@ module ibex_if_stage import ibex_pkg::*; #(
+     assign instr_skid_en = predict_branch_taken & ~pc_set_i & ~id_in_ready_i & ~instr_skid_valid_q;
+ 
+     assign instr_skid_valid_d = (instr_skid_valid_q & ~id_in_ready_i & ~stall_dummy_instr &
+-                                 !(instr_gets_expanded == INSTR_EXPANDED)) | instr_skid_en;
++                                 !(instr_gets_expanded inside
++                                 {INSTR_EXPANDED, INSTR_EXPANDED_COMMIT})) | instr_skid_en;
+ 
+     always_ff @(posedge clk_i or negedge rst_ni) begin
+       if (!rst_ni) begin
+@@ -696,7 +698,8 @@ module ibex_if_stage import ibex_pkg::*; #(
+     assign instr_bp_taken_d = instr_skid_valid_q ? instr_skid_bp_taken_q : predict_branch_taken;
+ 
+     assign fetch_ready = id_in_ready_i & ~stall_dummy_instr &
+-                         !(instr_gets_expanded == INSTR_EXPANDED) & ~instr_skid_valid_q;
++                         !(instr_gets_expanded inside {INSTR_EXPANDED, INSTR_EXPANDED_COMMIT}) &
++                         ~instr_skid_valid_q;
+ 
+     assign instr_bp_taken_o = instr_bp_taken_q;
+ 
+@@ -712,7 +715,7 @@ module ibex_if_stage import ibex_pkg::*; #(
+     assign if_instr_addr  = fetch_addr;
+     assign if_instr_bus_err = fetch_err;
+     assign fetch_ready = id_in_ready_i & ~stall_dummy_instr &
+-                         !(instr_gets_expanded == INSTR_EXPANDED);
++                         !(instr_gets_expanded inside {INSTR_EXPANDED, INSTR_EXPANDED_COMMIT});
+   end
+ 
+   //////////
+diff --git a/ibex_pkg.sv b/ibex_pkg.sv
+index fbe63b91..55292bea 100644
+--- a/ibex_pkg.sv
++++ b/ibex_pkg.sv
+@@ -310,8 +310,9 @@ package ibex_pkg;
+   // Compressed instruction expansion
+   typedef enum logic [1:0] {
+     INSTR_NOT_EXPANDED,
+-    INSTR_EXPANDED,
+-    INSTR_EXPANDED_LAST
++    INSTR_EXPANDED,        // Executing micro-ops of an expanded instruction
++    INSTR_EXPANDED_COMMIT, // Micro-ops need to be committed atomically with successor micro-ops
++    INSTR_EXPANDED_LAST    // Last micro-op of an expanded instruction
+   } instr_exp_e;
+ 
+   // Exception PC mux selection
+-- 
+2.53.0
+

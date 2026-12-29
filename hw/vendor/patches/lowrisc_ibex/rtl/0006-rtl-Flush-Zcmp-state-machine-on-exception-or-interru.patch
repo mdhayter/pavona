@@ -1,0 +1,61 @@
+From ab663c2023425dc10f62e0916b327cf3cf8fc83e Mon Sep 17 00:00:00 2001
+From: Samuel Riedel <sriedel@lowrisc.org>
+Date: Wed, 18 Mar 2026 16:26:39 +0000
+Subject: [PATCH] [rtl] Flush Zcmp state machine on exception or interrupt
+
+Bug reported by "Xingzhi Zhang" (https://github.com/zxz2004626)
+(cherry picked from commit 38663711b4d75b9c137cd0a0b1a79f560f32bf61)
+---
+ ibex_compressed_decoder.sv | 3 ++-
+ ibex_if_stage.sv           | 7 +++++++
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/ibex_compressed_decoder.sv b/ibex_compressed_decoder.sv
+index 34107ce0..8ae2e02a 100644
+--- a/ibex_compressed_decoder.sv
++++ b/ibex_compressed_decoder.sv
+@@ -25,6 +25,7 @@ module ibex_compressed_decoder #(
+   output logic [31:0]          instr_o,
+   output logic                 is_compressed_o,
+   output ibex_pkg::instr_exp_e gets_expanded_o,
++  input  logic                 flush_expanded_i,
+   output logic                 illegal_instr_o
+ );
+   import ibex_pkg::*;
+@@ -799,7 +800,7 @@ module ibex_compressed_decoder #(
+     if (!rst_ni) begin
+       cm_state_q <= CmIdle;
+     end else begin
+-      cm_state_q <= cm_state_d;
++      cm_state_q <= flush_expanded_i ? CmIdle : cm_state_d;
+     end
+   end
+ 
+diff --git a/ibex_if_stage.sv b/ibex_if_stage.sv
+index bff11bc3..dcc3fdeb 100644
+--- a/ibex_if_stage.sv
++++ b/ibex_if_stage.sv
+@@ -411,6 +411,12 @@ module ibex_if_stage import ibex_pkg::*; #(
+   //
+   // since it does not matter where we decompress instructions, we do it here
+   // to ease timing closure
++
++  // The compressed decoder only has state for the Zcmp expanded instructions. Flush this state if
++  // there is an exception.
++  logic flush_expanded;
++  assign flush_expanded = pc_set_i & (pc_mux_i == ibex_pkg::PC_EXC);
++
+   ibex_compressed_decoder #(
+     .RV32ZC   (RV32ZC),
+     .ResetAll (ResetAll)
+@@ -423,6 +429,7 @@ module ibex_if_stage import ibex_pkg::*; #(
+     .instr_o        (instr_decompressed),
+     .is_compressed_o(instr_is_compressed),
+     .gets_expanded_o(instr_gets_expanded),
++    .flush_expanded_i(flush_expanded),
+     .illegal_instr_o(illegal_c_insn)
+   );
+ 
+-- 
+2.53.0
+

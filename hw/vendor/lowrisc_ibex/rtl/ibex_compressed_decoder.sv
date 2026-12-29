@@ -25,6 +25,7 @@ module ibex_compressed_decoder #(
   output logic [31:0]          instr_o,
   output logic                 is_compressed_o,
   output ibex_pkg::instr_exp_e gets_expanded_o,
+  input  logic                 flush_expanded_i,
   output logic                 illegal_instr_o
 );
   import ibex_pkg::*;
@@ -563,8 +564,9 @@ module ibex_compressed_decoder #(
                       // the list. Then work our way down by decrementing `rlist` each cycle.
                       instr_o = cm_push_store_reg(.rlist(cm_rlist_d), .sp_offset(5'd1));
                       if (cm_rlist_d <= 5'd3) begin
-                        // Reserved --> illegal instruction.
+                        // Reserved --> illegal instruction, not expanded.
                         illegal_instr_o = 1'b1;
+                        gets_expanded   = INSTR_NOT_EXPANDED;
                       end else if (cm_rlist_d == 5'd4) begin
                         // Only `ra` has to be stored, which is done in this cycle.  Proceed by
                         // decrementing SP.
@@ -631,8 +633,9 @@ module ibex_compressed_decoder #(
                       // the list. Then work our way down by decrementing `rlist` each cycle.
                       instr_o = cm_pop_load_reg(.rlist(cm_rlist_d), .sp_offset(cm_sp_offset_d));
                       if (cm_rlist_d <= 5'd3) begin
-                        // Reserved --> illegal instruction.
+                        // Reserved --> illegal instruction, not expanded.
                         illegal_instr_o = 1'b1;
+                        gets_expanded   = INSTR_NOT_EXPANDED;
                       end else if (cm_rlist_d == 5'd4) begin
                         // Only `ra` has to be loaded, which is done in this cycle.  Proceed by
                         // incrementing SP.
@@ -670,6 +673,8 @@ module ibex_compressed_decoder #(
                       instr_o = cm_sp_addi(.rlist(instr_i[7:4]),
                                           .spimm(instr_i[3:2]),
                                           .decr(1'b0));
+                      // Ensure the SP adjustment commits atomically with the subsequent micro-ops.
+                      gets_expanded = INSTR_EXPANDED_COMMIT;
                       if (id_in_ready_i) begin
                         unique case (instr_i[12:8])
                           5'b11100: cm_state_d = CmPopZeroA0; // cm.popretz
@@ -684,6 +689,8 @@ module ibex_compressed_decoder #(
                     end
                     CmPopZeroA0: begin
                       instr_o = cm_zero_a0();
+                      // Ensure the `ret` after is executed atomically with this one.
+                      gets_expanded = INSTR_EXPANDED_COMMIT;
                       if (id_in_ready_i) begin
                         cm_state_d = CmPopRetRa;
                       end
@@ -712,8 +719,16 @@ module ibex_compressed_decoder #(
                           // No cm.mvsa01 instruction is active yet; start a new one.
                           // Move a0 to register indicated by r1s'.
                           instr_o = cm_mvsa01(.a01(1'b0), .rs(instr_i[9:7]));
-                          if (valid_i && id_in_ready_i) begin
-                            cm_state_d = CmMvSecondReg;
+                          if (instr_i[9:7] == instr_i[4:2]) begin
+                            // r1s' == r2s' is reserved --> illegal instruction, not expanded.
+                            illegal_instr_o = 1'b1;
+                            gets_expanded   = INSTR_NOT_EXPANDED;
+                          end else begin
+                            // Ensure the second move happens atomically with this one.
+                            gets_expanded = INSTR_EXPANDED_COMMIT;
+                            if (valid_i && id_in_ready_i) begin
+                              cm_state_d = CmMvSecondReg;
+                            end
                           end
                         end
                         CmMvSecondReg: begin
@@ -738,6 +753,8 @@ module ibex_compressed_decoder #(
                           // No cm.mva01s instruction is active yet; start a new one.
                           // Move register indicated by r1s' into a0.
                           instr_o = cm_mva01s(.rs(instr_i[9:7]), .a01(1'b0));
+                          // Ensure the second move happens atomically with this one.
+                          gets_expanded = INSTR_EXPANDED_COMMIT;
                           if (valid_i && id_in_ready_i) begin
                             cm_state_d = CmMvSecondReg;
                           end
@@ -799,7 +816,7 @@ module ibex_compressed_decoder #(
     if (!rst_ni) begin
       cm_state_q <= CmIdle;
     end else begin
-      cm_state_q <= cm_state_d;
+      cm_state_q <= flush_expanded_i ? CmIdle : cm_state_d;
     end
   end
 
@@ -843,5 +860,8 @@ module ibex_compressed_decoder #(
   `ASSERT(IbexC2Known1, (valid_i && (instr_i[1:0] == 2'b10)) |->
       !$isunknown(instr_i[15:13]))
   `ASSERT(IbexPushPopFSMStable, !valid_i |-> cm_state_d == cm_state_q)
+  // An illegal instruction is never expanded.
+  `ASSERT(IbexIllegalInstrNotExpanded, (valid_i && illegal_instr_o) |->
+      (gets_expanded == INSTR_NOT_EXPANDED))
 
 endmodule
