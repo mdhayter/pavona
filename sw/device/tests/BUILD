@@ -5982,6 +5982,24 @@ pavona_test(
 )
 
 pavona_test(
+    name = "rv_core_ibex_minstret_test",
+    srcs = ["rv_core_ibex_minstret_test.c"],
+    # Not on silicon: chips made before the fixes in Ibex can't pass.
+    exec_env = dicts.add(
+        EGRET_TEST_ENVS,
+        DRAGONFLY_TEST_ENVS,
+    ),
+    verilator = verilator_params(timeout = "long"),
+    deps = [
+        "//sw/device/lib/base:csr",
+        "//sw/device/lib/base:macros",
+        "//sw/device/lib/runtime:log",
+        "//sw/device/lib/testing/test_framework:check",
+        "//sw/device/lib/testing/test_framework:ottf_main",
+    ],
+)
+
+pavona_test(
     name = "rv_core_ibex_zcmp_irq_test",
     srcs = [
         "rv_core_ibex_zcmp_irq_test.S",
