@@ -15,6 +15,7 @@ module ibex_cs_registers import ibex_pkg::*; #(
   parameter bit                     DataIndTiming               = 1'b0,
   parameter bit                     DummyInstructions           = 1'b0,
   parameter bit                     ShadowCSR                   = 1'b0,
+  parameter bit                     WritebackStage              = 1'b0,
   parameter bit                     ICache                      = 1'b0,
   parameter int unsigned            MHPMCounterNum              = 10,
   parameter int unsigned            MHPMCounterWidth            = 40,
@@ -254,6 +255,7 @@ module ibex_cs_registers import ibex_pkg::*; #(
 
   // Hardware performance monitor signals
   logic [31:0]                 mcountinhibit;
+  logic                        mcountinhibit_ir_wb;
   // Only have mcountinhibit flops for counters that actually exist
   logic [MHPMCounterNum+3-1:0] mcountinhibit_d, mcountinhibit_q;
   logic                        mcountinhibit_we;
@@ -1346,7 +1348,7 @@ module ibex_cs_registers import ibex_pkg::*; #(
   ) minstret_counter_i (
     .clk_i(clk_i),
     .rst_ni(rst_ni),
-    .counter_inc_i(mhpmcounter_incr[2] & ~mcountinhibit[2]),
+    .counter_inc_i(mhpmcounter_incr[2] & ~mcountinhibit_ir_wb),
     .counterh_we_i(mhpmcounterh_we[2]),
     .counter_we_i(mhpmcounter_we[2]),
     .counter_val_i(csr_wdata_int),
@@ -1361,7 +1363,7 @@ module ibex_cs_registers import ibex_pkg::*; #(
   // so the incorrect value doesn't matter. A similar behaviour is required for the compressed
   // instruction retired counter below. When the writeback stage isn't present the speculative
   // signals are always 0.
-  assign mhpmcounter[2] = instr_ret_spec_i & ~mcountinhibit[2] ? minstret_next : minstret_raw;
+  assign mhpmcounter[2] = instr_ret_spec_i & ~mcountinhibit_ir_wb ? minstret_next : minstret_raw;
 
   // reserved:
   assign mhpmcounter[1]            = '0;
@@ -1432,6 +1434,24 @@ module ibex_cs_registers import ibex_pkg::*; #(
     end else begin
       mcountinhibit_q <= mcountinhibit_d;
     end
+  end
+
+  // With WritebackStage enabled, use the previous cycle's IR bit because the instruction in WB
+  // may have written mcountinhibit while it was in ID/EX.
+  if (WritebackStage) begin : g_mcountinhibit_ir_wb
+    logic mcountinhibit_ir_wb_q;
+
+    always_ff @(posedge clk_i or negedge rst_ni) begin
+      if (!rst_ni) begin
+        mcountinhibit_ir_wb_q <= 1'b0;
+      end else begin
+        mcountinhibit_ir_wb_q <= mcountinhibit[2];
+      end
+    end
+
+    assign mcountinhibit_ir_wb = mcountinhibit_ir_wb_q;
+  end else begin : g_no_mcountinhibit_ir_wb
+    assign mcountinhibit_ir_wb = mcountinhibit[2];
   end
 
   /////////////////////////////

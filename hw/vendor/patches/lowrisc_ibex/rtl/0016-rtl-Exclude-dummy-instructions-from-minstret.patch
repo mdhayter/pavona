@@ -1,0 +1,67 @@
+From b0a9eb5f55dbcfc3d93909ee7a026f92dd82e157 Mon Sep 17 00:00:00 2001
+From: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+Date: Sat, 15 Aug 2026 11:30:27 -0700
+Subject: [PATCH 16/17] [rtl] Exclude dummy instructions from minstret
+
+Dummy instructions must have no architectural effect, but WB counts
+them as retired, so they advance minstret: instr_perf_count_id_i does
+not exclude them.
+
+Mask them with dummy_instr_wb_o, the marker for the instruction in
+WB: in both WritebackStage variants, and in the speculative count that
+a minstret read uses. NoMinstretForDummyInstr and
+NoSpecMinstretForDummyInstr check it.
+
+Tested with dummy_instr_minstret_test on opentitan and on a local copy
+with WritebackStage = 0. No shipped configuration has dummy instructions
+without a WB stage.
+
+Signed-off-by: Kulan Palanichamy <kulan.palanichamy@opentitan.org>
+(cherry picked from commit 5a4f13660d2067ad7053620b9595534f89f32787)
+---
+ ibex_wb_stage.sv | 17 ++++++++++++++++-
+ 1 file changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/ibex_wb_stage.sv b/ibex_wb_stage.sv
+index 5c8075d..d4205a0 100644
+--- a/ibex_wb_stage.sv
++++ b/ibex_wb_stage.sv
+@@ -155,9 +155,11 @@ module ibex_wb_stage #(
+     // Speculative versions of the signals do not factor in exceptions and whether the instruction
+     // is done yet. These are used to get correct values for instructions reading the relevant
+     // performance counters in the ID stage.
+-    assign perf_instr_ret_wb_spec_o            = wb_count_q & wb_valid_q;
++    // Dummy instructions do not count as retired; mask them with the marker for the WB instruction.
++    assign perf_instr_ret_wb_spec_o            = wb_count_q & wb_valid_q & ~dummy_instr_wb_o;
+     assign perf_instr_ret_compressed_wb_spec_o = perf_instr_ret_wb_spec_o & wb_compressed_q;
+     assign perf_instr_ret_wb_o                 = instr_done_wb_o & wb_count_q &
++                                                 ~dummy_instr_wb_o &
+                                                  ~(lsu_resp_valid_i & lsu_resp_err_i);
+     assign perf_instr_ret_compressed_wb_o      = perf_instr_ret_wb_o & wb_compressed_q;
+ 
+@@ -208,7 +210,9 @@ module ibex_wb_stage #(
+     // values will be correct.
+     assign perf_instr_ret_wb_spec_o            = 1'b0;
+     assign perf_instr_ret_compressed_wb_spec_o = 1'b0;
++    // Dummy instructions do not count as retired.
+     assign perf_instr_ret_wb_o                 = instr_perf_count_id_i & en_wb_i &
++                                                 ~dummy_instr_wb_o &
+                                                  ~(lsu_resp_valid_i & lsu_resp_err_i);
+     assign perf_instr_ret_compressed_wb_o      = perf_instr_ret_wb_o & instr_is_compressed_id_i;
+ 
+@@ -249,4 +253,15 @@ module ibex_wb_stage #(
+   `DV_FCOV_SIGNAL_GEN_IF(logic, wb_valid, g_writeback_stage.wb_valid_q, WritebackStage)
+ 
+   `ASSERT(RFWriteFromOneSourceOnly, $onehot0(rf_wdata_wb_mux_we))
++
++  // A dummy instruction must not advance minstret, through either retire indication.
++  `ASSERT(NoMinstretForDummyInstr, dummy_instr_wb_o |-> ~perf_instr_ret_wb_o)
++  `ASSERT(NoSpecMinstretForDummyInstr, dummy_instr_wb_o |-> ~perf_instr_ret_wb_spec_o)
++
++  // A dummy actually in WB (the marker can outlive the entry).
++  if (WritebackStage) begin : g_dummy_cover_wb
++    `COVER(DummyInstrLiveInWb, dummy_instr_wb_o & g_writeback_stage.wb_valid_q)
++  end else begin : g_dummy_cover_bypass
++    `COVER(DummyInstrLiveInWb, dummy_instr_wb_o & en_wb_i)
++  end
+ endmodule

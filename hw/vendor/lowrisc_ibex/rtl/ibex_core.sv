@@ -1059,6 +1059,7 @@ module ibex_core import ibex_pkg::*; #(
     .DataIndTiming    (DataIndTiming),
     .DummyInstructions(DummyInstructions),
     .ShadowCSR        (ShadowCSR),
+    .WritebackStage   (WritebackStage),
     .ICache           (ICache),
     .MHPMCounterNum   (MHPMCounterNum),
     .MHPMCounterWidth (MHPMCounterWidth),

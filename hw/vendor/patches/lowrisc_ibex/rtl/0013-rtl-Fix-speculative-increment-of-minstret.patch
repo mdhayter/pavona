@@ -1,0 +1,33 @@
+From 455e65380770148d9e696c759ae16d08a6595df4 Mon Sep 17 00:00:00 2001
+From: Samuel Riedel <sriedel@lowrisc.org>
+Date: Fri, 5 Jun 2026 11:09:12 +0200
+Subject: [PATCH 13/17] [rtl] Fix speculative increment of `minstret`
+
+The `wb_count_q` signal can become stale. It tracks whether the current
+or previous retired instruction increments the `instret` count. If there
+is a bubble before an `minstret` read, the counter will be updated, but
+`wb_count_q` and therefore `perf_instr_ret_wb_spec_o` will incorrectly
+suggest speculatively incrementing the counter further. This led to the
+`instret` counter being one instruction ahead every time we read it
+after a stall cycle.
+
+We fix this by validating `wb_count_q` and only incrementing
+speculatively if we actually have to. That is, when we are executing instructions back-to-back and the counter hasn't updated yet.
+(cherry picked from commit b7d62a2438cde542862dc0ff83d991111dfaf839)
+---
+ ibex_wb_stage.sv | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/ibex_wb_stage.sv b/ibex_wb_stage.sv
+index 38ce421..5c8075d 100644
+--- a/ibex_wb_stage.sv
++++ b/ibex_wb_stage.sv
+@@ -155,7 +155,7 @@ module ibex_wb_stage #(
+     // Speculative versions of the signals do not factor in exceptions and whether the instruction
+     // is done yet. These are used to get correct values for instructions reading the relevant
+     // performance counters in the ID stage.
+-    assign perf_instr_ret_wb_spec_o            = wb_count_q;
++    assign perf_instr_ret_wb_spec_o            = wb_count_q & wb_valid_q;
+     assign perf_instr_ret_compressed_wb_spec_o = perf_instr_ret_wb_spec_o & wb_compressed_q;
+     assign perf_instr_ret_wb_o                 = instr_done_wb_o & wb_count_q &
+                                                  ~(lsu_resp_valid_i & lsu_resp_err_i);
